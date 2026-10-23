@@ -4,9 +4,9 @@ import {
   fetchNegocioId,
 } from "@/features/catalogo/api";
 import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
-import { cobrarPedido } from "@/features/pedidos/api";
+import { fetchPedidosAbiertos, guardarPedido } from "@/features/pedidos/api";
 import { totalPedido } from "@/features/pedidos/calculos";
-import { claveMesa, useCarrito } from "@/features/pedidos/carrito";
+import { useCarrito } from "@/features/pedidos/carrito";
 import { colorHex, iconoDe } from "@/theme/colores";
 import { tema } from "@/theme/tema";
 import {
@@ -18,7 +18,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -73,6 +73,44 @@ export default function Venta() {
     refetchInterval: 5000,
   });
 
+  const abiertos = useQuery({
+    queryKey: ["abiertos", negocioId],
+    queryFn: () => fetchPedidosAbiertos(negocioId!),
+    enabled: !!negocioId,
+  });
+
+  const hidratadoRef = useRef(false);
+  const ultimoGuardado = useRef<Record<string, string>>({});
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    if (!abiertos.data || hidratadoRef.current) return;
+    hidratadoRef.current = true;
+    carrito.hidratar(abiertos.data);
+    abiertos.data.forEach((p: { clave: string | number; lineas: any }) => {
+      ultimoGuardado.current[p.clave] = JSON.stringify(p.lineas);
+    });
+  }, [abiertos.data]);
+
+  useEffect(() => {
+    if (!negocioId) return;
+    Object.values(carrito.pedidos).forEach((p) => {
+      const firma = JSON.stringify(p.lineas);
+      if (ultimoGuardado.current[p.clave] === firma) return;
+      clearTimeout(timers.current[p.clave]);
+      timers.current[p.clave] = setTimeout(async () => {
+        try {
+          const id = await guardarPedido(negocioId, p, false);
+          ultimoGuardado.current[p.clave] = firma;
+          if (id && !p.pedidoId) carrito.setPedidoId(p.clave, id);
+          qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
+        } catch {
+          setError("No se pudo guardar el pedido. Revisa la conexión.");
+        }
+      }, 400);
+    });
+  }, [carrito.pedidos, negocioId]);
+
   if (negocio.isLoading || catalogo.isLoading || mesas.isLoading)
     return <Centro />;
   if (!negocioId) {
@@ -118,7 +156,8 @@ export default function Venta() {
     setCobrando(true);
     setError(null);
     try {
-      await cobrarPedido(negocioId, pedido);
+      clearTimeout(timers.current[pedido.clave]);
+      await guardarPedido(negocioId, pedido, true);
       carrito.cerrar(pedido.clave);
       setPendiente(null);
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
@@ -281,9 +320,7 @@ export default function Venta() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {(mesas.data ?? []).map((m: Mesa) => {
             const activa = pedido?.tipo === "mesa" && pedido.mesaId === m.id;
-            const estado = carrito.pedidos[claveMesa(m.id)]?.lineas.length
-              ? "ocupada"
-              : m.estado;
+            const estado = m.estado;
             return (
               <Pressable
                 key={m.id}
