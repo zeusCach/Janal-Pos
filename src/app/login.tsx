@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { tema } from "@/theme/tema";
 import { useState } from "react";
 import {
   ActivityIndicator,
@@ -7,6 +8,16 @@ import {
   TextInput,
   View,
 } from "react-native";
+
+const campo = {
+  borderWidth: 1,
+  borderColor: tema.borde,
+  borderRadius: 8,
+  padding: 12,
+  fontSize: 16,
+  color: tema.texto,
+  backgroundColor: tema.superficie,
+};
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -35,47 +46,47 @@ export default function Login() {
         maxWidth: 380,
         width: "100%",
         alignSelf: "center",
+        backgroundColor: tema.fondo,
       }}
     >
-      <Text style={{ fontSize: 24, fontWeight: "500", marginBottom: 8 }}>
+      <Text
+        style={{
+          fontSize: 24,
+          fontWeight: "500",
+          color: tema.texto,
+          marginBottom: 8,
+        }}
+      >
         Janal POS
       </Text>
 
       <TextInput
         placeholder="correo@ejemplo.com"
+        placeholderTextColor={tema.textoMuted}
         autoCapitalize="none"
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
-        style={{
-          borderWidth: 0.5,
-          borderColor: "#B4B2A9",
-          borderRadius: 8,
-          padding: 12,
-          fontSize: 16,
-        }}
+        style={campo}
       />
       <TextInput
         placeholder="Contraseña"
+        placeholderTextColor={tema.textoMuted}
         secureTextEntry
         value={password}
         onChangeText={setPassword}
-        style={{
-          borderWidth: 0.5,
-          borderColor: "#B4B2A9",
-          borderRadius: 8,
-          padding: 12,
-          fontSize: 16,
-        }}
+        style={campo}
       />
 
-      {error && <Text style={{ color: "#A32D2D", fontSize: 13 }}>{error}</Text>}
+      {error && (
+        <Text style={{ color: tema.peligro, fontSize: 13 }}>{error}</Text>
+      )}
 
       <Pressable
         onPress={entrar}
         disabled={enviando}
         style={{
-          backgroundColor: "#185FA5",
+          backgroundColor: tema.acento,
           borderRadius: 8,
           padding: 14,
           alignItems: "center",
