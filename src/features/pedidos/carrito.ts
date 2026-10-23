@@ -1,0 +1,116 @@
+import { create } from "zustand";
+
+export type Tipo = "mesa" | "llevar";
+
+export type Linea = {
+  key: string;
+  productoId: string;
+  nombre: string;
+  color: string;
+  icono: string | null;
+  precioUnitario: number;
+  cantidad: number;
+  carneId: string | null;
+  comentario: string;
+};
+
+export type Pedido = {
+  clave: string;
+  tipo: Tipo;
+  mesaId: string | null;
+  mesaNumero: number | null;
+  lineas: Linea[];
+};
+
+export const claveMesa = (mesaId: string) => `mesa-${mesaId}`;
+
+type Estado = {
+  pedidos: Record<string, Pedido>;
+  activa: string | null;
+  abrir: (p: { tipo: Tipo; mesaId?: string; mesaNumero?: number }) => void;
+  agregar: (linea: Omit<Linea, "key" | "cantidad" | "comentario">) => void;
+  cambiarCantidad: (key: string, delta: number) => void;
+  comentar: (key: string, texto: string) => void;
+  limpiar: () => void;
+  cerrar: (clave: string) => void;
+};
+
+const nuevaKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export const useCarrito = create<Estado>()((set, get) => {
+  const editarActiva = (fn: (lineas: Linea[]) => Linea[]) => {
+    const { activa, pedidos } = get();
+    if (!activa || !pedidos[activa]) return;
+    set({
+      pedidos: {
+        ...pedidos,
+        [activa]: { ...pedidos[activa], lineas: fn(pedidos[activa].lineas) },
+      },
+    });
+  };
+
+  return {
+    pedidos: {},
+    activa: null,
+
+    abrir: ({ tipo, mesaId, mesaNumero }) => {
+      const clave = tipo === "llevar" ? "llevar" : claveMesa(mesaId!);
+      set((s) => ({
+        activa: clave,
+        pedidos: s.pedidos[clave]
+          ? s.pedidos
+          : {
+              ...s.pedidos,
+              [clave]: {
+                clave,
+                tipo,
+                mesaId: mesaId ?? null,
+                mesaNumero: mesaNumero ?? null,
+                lineas: [],
+              },
+            },
+      }));
+    },
+
+    agregar: (linea) =>
+      editarActiva((lineas) => {
+        const igual = lineas.find(
+          (l) =>
+            l.productoId === linea.productoId &&
+            l.carneId === linea.carneId &&
+            l.comentario === "",
+        );
+        if (igual) {
+          return lineas.map((l) =>
+            l.key === igual.key ? { ...l, cantidad: l.cantidad + 1 } : l,
+          );
+        }
+        return [
+          ...lineas,
+          { ...linea, key: nuevaKey(), cantidad: 1, comentario: "" },
+        ];
+      }),
+
+    cambiarCantidad: (key, delta) =>
+      editarActiva((lineas) =>
+        lineas
+          .map((l) =>
+            l.key === key ? { ...l, cantidad: l.cantidad + delta } : l,
+          )
+          .filter((l) => l.cantidad > 0),
+      ),
+
+    comentar: (key, texto) =>
+      editarActiva((lineas) =>
+        lineas.map((l) => (l.key === key ? { ...l, comentario: texto } : l)),
+      ),
+
+    limpiar: () => editarActiva(() => []),
+
+    cerrar: (clave) =>
+      set((s) => {
+        const { [clave]: _cerrado, ...resto } = s.pedidos;
+        return { pedidos: resto, activa: s.activa === clave ? null : s.activa };
+      }),
+  };
+});
