@@ -6,6 +6,7 @@ import {
   fetchNegocioId,
 } from "@/features/catalogo/api";
 import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
+import { useEmpleado } from "@/features/empleados/sesion";
 import {
   cobrarPedido,
   fetchPedidosAbiertos,
@@ -20,6 +21,8 @@ import { colorHex, iconoDe } from "@/theme/colores";
 import { tema } from "@/theme/tema";
 import {
   IconCash,
+  IconClock,
+  IconLogout,
   IconMinus,
   IconPencil,
   IconPlus,
@@ -27,6 +30,7 @@ import {
   IconTrash,
 } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -61,6 +65,10 @@ const txt = { color: tema.texto };
 
 export default function Venta() {
   const qc = useQueryClient();
+  const router = useRouter();
+  const empleado = useEmpleado((s) => s.empleado);
+  const salir = useEmpleado((s) => s.salir);
+  const rol = empleado?.rol;
   const carrito = useCarrito();
   const [catId, setCatId] = useState<string | null>(null);
   const [pendiente, setPendiente] = useState<Producto | null>(null);
@@ -347,6 +355,26 @@ export default function Venta() {
 
       {/* MESAS */}
       <View style={{ width: 240, gap: 8 }}>
+        <View style={{ flexDirection: "row", gap: 6 }}>
+          <Pressable
+            onPress={() => router.push("/caja")}
+            style={[chip(false), { flex: 1, justifyContent: "center" }]}
+          >
+            <IconClock size={16} color={tema.texto} />
+            <Text style={{ color: tema.texto, fontSize: 14 }}>Caja</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              salir();
+              router.replace("/acceso");
+            }}
+            style={[chip(false), { flex: 1, justifyContent: "center" }]}
+          >
+            <IconLogout size={16} color={tema.texto} />
+            <Text style={{ color: tema.texto, fontSize: 14 }}>Salir</Text>
+          </Pressable>
+        </View>
+
         <Pressable
           onPress={() => {
             carrito.abrir({ tipo: "llevar" });
@@ -551,29 +579,31 @@ export default function Venta() {
           </Text>
         </View>
 
-        <Pressable
-          onPress={() => setCobroAbierto(true)}
-          disabled={!pedido?.lineas.length || cobrando}
-          style={{
-            flexDirection: "row",
-            justifyContent: "center",
-            alignItems: "center",
-            gap: 8,
-            padding: 14,
-            borderRadius: 10,
-            backgroundColor: tema.acento,
-            opacity: !pedido?.lineas.length ? 0.4 : 1,
-          }}
-        >
-          {cobrando ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <>
-              <IconCash size={18} color="#fff" />
-              <Text style={{ color: "#fff", fontSize: 16 }}>Cobrar</Text>
-            </>
-          )}
-        </Pressable>
+        {rol !== "cocinero" && (
+          <Pressable
+            onPress={() => setCobroAbierto(true)}
+            disabled={!pedido?.lineas.length || cobrando}
+            style={{
+              flexDirection: "row",
+              justifyContent: "center",
+              alignItems: "center",
+              gap: 8,
+              padding: 14,
+              borderRadius: 10,
+              backgroundColor: tema.acento,
+              opacity: !pedido?.lineas.length ? 0.4 : 1,
+            }}
+          >
+            {cobrando ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <>
+                <IconCash size={18} color="#fff" />
+                <Text style={{ color: "#fff", fontSize: 16 }}>Cobrar</Text>
+              </>
+            )}
+          </Pressable>
+        )}
       </View>
 
       <ModalCobro

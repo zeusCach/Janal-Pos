@@ -1,4 +1,5 @@
 import { useSesion } from "@/features/auth/useSesion";
+import { useEmpleado } from "@/features/empleados/sesion";
 import { tema } from "@/theme/tema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -9,15 +10,26 @@ const queryClient = new QueryClient();
 
 export default function RootLayout() {
   const { session, cargando } = useSesion();
+  const empleado = useEmpleado((s) => s.empleado);
   const segments = useSegments();
   const router = useRouter();
 
   useEffect(() => {
     if (cargando) return;
-    const enLogin = segments[0] === "login";
-    if (!session && !enLogin) router.replace("/login");
-    if (session && enLogin) router.replace("/");
-  }, [session, cargando, segments]);
+    const grupo = segments[0];
+    const enLogin = grupo === "login";
+    const enAcceso = grupo === "acceso";
+
+    if (!session) {
+      if (!enLogin) router.replace("/login");
+      return;
+    }
+    if (!empleado) {
+      if (!enAcceso) router.replace("/acceso");
+      return;
+    }
+    if (enLogin || enAcceso) router.replace("/");
+  }, [session, empleado, cargando, segments]);
 
   if (cargando) {
     return (
