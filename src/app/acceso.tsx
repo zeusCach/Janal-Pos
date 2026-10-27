@@ -184,6 +184,12 @@ function ResumenView({
           <Fila etiqueta="Efectivo" valor={dinero(r.efectivo)} />
           <Fila etiqueta="Tarjeta" valor={dinero(r.tarjeta)} />
           <Fila etiqueta="Transferencia" valor={dinero(r.transferencia)} />
+          {!!r.transferidos && (
+            <Fila
+              etiqueta="Pedidos pasados a otro turno"
+              valor={String(r.transferidos)}
+            />
+          )}
         </View>
       )}
 
@@ -212,6 +218,8 @@ export default function Acceso() {
 
   const [identificado, setIdentificado] = useState<Identidad | null>(null);
   const [cerrando, setCerrando] = useState<Cierre | null>(null);
+  const [pinCierre, setPinCierre] = useState<string | null>(null);
+  const [pendientes, setPendientes] = useState(0);
   const [resumen, setResumen] = useState<ResumenCierre | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [verificando, setVerificando] = useState(false);
@@ -253,6 +261,9 @@ export default function Acceso() {
 
   const enTurno = (lista.data ?? []).filter((e) => e.en_turno);
   const cajaAbierta = !!caja.data?.abierta;
+  const otrosEnTurno = cerrando
+    ? enTurno.filter((e) => e.id !== cerrando.id)
+    : [];
 
   function entrarAlPos(p: Identidad) {
     entrar({ id: p.id, nombre: p.nombre, rol: p.rol, pin: p.pin });
@@ -288,20 +299,27 @@ export default function Acceso() {
     }
   }
 
-  async function cerrarConPin(pin: string) {
+  async function cerrarConPin(pin: string, transferirA?: string) {
     if (!cerrando || !negocioId) return;
     setVerificando(true);
     setError(null);
     try {
-      const r = await cerrarTurnoPin(negocioId, cerrando.id, pin);
+      const r = await cerrarTurnoPin(negocioId, cerrando.id, pin, transferirA);
       if (!r.ok) {
+        if (r.codigo === "mesas_abiertas") {
+          setPinCierre(pin);
+          setPendientes(r.pendientes ?? 0);
+        }
         setError(r.error ?? "PIN incorrecto");
         return;
       }
       setCerrando(null);
+      setPinCierre(null);
+      setPendientes(0);
       setResumen(r);
       qc.invalidateQueries({ queryKey: ["empleados"] });
       qc.invalidateQueries({ queryKey: ["turno"] });
+      qc.invalidateQueries({ queryKey: ["abiertos"] });
     } catch {
       setError("No se pudo cerrar el turno. Revisa la conexión.");
     } finally {
@@ -372,6 +390,8 @@ export default function Acceso() {
 
   function cancelarCierre() {
     setCerrando(null);
+    setPinCierre(null);
+    setPendientes(0);
     setError(null);
   }
 
@@ -514,6 +534,52 @@ export default function Acceso() {
             </>
           ) : (
             <View style={{ width: 360, gap: 14 }}>
+              {cerrando && pendientes > 0 && pinCierre && (
+                <View
+                  style={{
+                    gap: 10,
+                    padding: 16,
+                    borderRadius: 16,
+                    backgroundColor: tema.superficie,
+                  }}
+                >
+                  <Text style={{ color: tema.peligro, fontSize: 14 }}>
+                    Tienes {pendientes} pedido(s) abierto(s). Pásalos a alguien
+                    en turno:
+                  </Text>
+
+                  {otrosEnTurno.length === 0 && (
+                    <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
+                      No hay nadie más en turno. Cierra o cobra los pedidos
+                      antes de salir.
+                    </Text>
+                  )}
+
+                  {otrosEnTurno.map((e) => (
+                    <Pressable
+                      key={e.id}
+                      onPress={() => cerrarConPin(pinCierre, e.id)}
+                      style={{
+                        padding: 14,
+                        borderRadius: 12,
+                        alignItems: "center",
+                        backgroundColor: tema.acento,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: "#fff",
+                          fontSize: 15,
+                          fontWeight: "500",
+                        }}
+                      >
+                        Pasar a {e.nombre}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+
               <Text style={{ color: tema.textoSec, fontSize: 14 }}>
                 {cerrando
                   ? "Toca tu nombre para cerrar turno"
@@ -533,6 +599,8 @@ export default function Acceso() {
                   key={e.id}
                   onPress={() => {
                     setError(null);
+                    setPinCierre(null);
+                    setPendientes(0);
                     setCerrando({ id: e.id, nombre: e.nombre, rol: e.rol });
                   }}
                 >

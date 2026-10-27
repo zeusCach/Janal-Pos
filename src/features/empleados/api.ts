@@ -57,6 +57,9 @@ export type ResumenCierre = {
   transferencia?: number;
   propinas?: number;
   minutos?: number;
+  codigo?: string;
+  pendientes?: number;
+  transferidos?: number;
 };
 
 export type Identificado = {
@@ -199,15 +202,18 @@ export async function identificarPin(
   if (error) throw error;
   return data as Identificado;
 }
+
 export async function cerrarTurnoPin(
   negocioId: string,
   empleadoId: string,
   pin: string,
+  transferirA?: string,
 ): Promise<ResumenCierre> {
   const { data, error } = await supabase.rpc("cerrar_turno_pin", {
     p_negocio: negocioId,
     p_empleado: empleadoId,
     p_pin: pin,
+    p_transferir_a: transferirA ?? null,
   });
   if (error) throw error;
   return data as ResumenCierre;

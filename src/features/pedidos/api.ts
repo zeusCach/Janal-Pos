@@ -27,17 +27,30 @@ const itemsDe = (p: Pedido) =>
   }));
 
 // Autoguardado: devuelve el id del pedido
-export async function guardarPedido(negocioId: string, p: Pedido) {
-  const { data, error } = await supabase.rpc("guardar_pedido", {
-    p_negocio_id: negocioId,
+export async function guardarPedido(
+  negocioId: string,
+  p: Pedido,
+  empleado: { id: string; pin: string },
+) {
+  const { data, error } = await supabase.rpc("guardar_pedido_pin", {
+    p_negocio: negocioId,
+    p_empleado: empleado.id,
+    p_pin: empleado.pin,
     p_pedido_id: p.pedidoId,
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
     p_items: itemsDe(p),
-    p_cobrar: false,
   });
   if (error) throw error;
-  return (data as { pedido_id?: string } | null)?.pedido_id ?? null;
+
+  const r = data as {
+    ok?: boolean;
+    error?: string;
+    pedido_id?: string | null;
+  } | null;
+  if (r && r.ok === false)
+    throw new Error(r.error ?? "No se pudo guardar el pedido");
+  return r?.pedido_id ?? null;
 }
 
 export async function cobrarPedido(

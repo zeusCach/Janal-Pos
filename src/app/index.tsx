@@ -140,26 +140,32 @@ export default function Venta() {
 
   // Guarda cambios locales con un pequeño retraso
   useEffect(() => {
-    if (!negocioId) return;
+    if (!negocioId || !empleado) return;
     Object.values(carrito.pedidos).forEach((p) => {
       const f = firma(p.lineas);
       if (ultimoGuardado.current[p.clave] === f) return;
       clearTimeout(timers.current[p.clave]);
       timers.current[p.clave] = setTimeout(async () => {
         try {
-          const id = await guardarPedido(negocioId, p);
+          const id = await guardarPedido(negocioId, p, {
+            id: empleado.id,
+            pin: empleado.pin,
+          });
           ultimoGuardado.current[p.clave] = f;
           lastSaveAt.current = Date.now();
           if (id && !p.pedidoId) carrito.setPedidoId(p.clave, id);
           qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
           qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
-        } catch {
-          setError("No se pudo guardar el pedido. Revisa la conexión.");
+        } catch (e) {
+          setError(
+            e instanceof Error
+              ? e.message
+              : "No se pudo guardar el pedido. Revisa la conexión.",
+          );
         }
       }, 400);
     });
-  }, [carrito.pedidos, negocioId]);
-
+  }, [carrito.pedidos, negocioId, empleado]);
   if (negocio.isLoading || catalogo.isLoading || mesas.isLoading)
     return <Centro />;
   if (!negocioId) {
