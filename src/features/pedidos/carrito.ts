@@ -16,6 +16,7 @@ export type Linea = {
 
 export type Pedido = {
   clave: string;
+  pedidoId: string | null;
   tipo: Tipo;
   mesaId: string | null;
   mesaNumero: number | null;
@@ -33,6 +34,8 @@ type Estado = {
   comentar: (key: string, texto: string) => void;
   limpiar: () => void;
   cerrar: (clave: string) => void;
+  hidratar: (pedidos: Pedido[]) => void;
+  setPedidoId: (clave: string, pedidoId: string) => void;
 };
 
 const nuevaKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -63,6 +66,7 @@ export const useCarrito = create<Estado>()((set, get) => {
               ...s.pedidos,
               [clave]: {
                 clave,
+                pedidoId: null,
                 tipo,
                 mesaId: mesaId ?? null,
                 mesaNumero: mesaNumero ?? null,
@@ -112,5 +116,24 @@ export const useCarrito = create<Estado>()((set, get) => {
         const { [clave]: _cerrado, ...resto } = s.pedidos;
         return { pedidos: resto, activa: s.activa === clave ? null : s.activa };
       }),
+
+    hidratar: (lista) =>
+      set((s) => {
+        const pedidos = { ...s.pedidos };
+        for (const p of lista) pedidos[p.clave] = p;
+        return { pedidos };
+      }),
+
+    setPedidoId: (clave, pedidoId) =>
+      set((s) =>
+        s.pedidos[clave]
+          ? {
+              pedidos: {
+                ...s.pedidos,
+                [clave]: { ...s.pedidos[clave], pedidoId },
+              },
+            }
+          : s,
+      ),
   };
 });
