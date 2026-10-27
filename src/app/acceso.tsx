@@ -359,6 +359,18 @@ export default function Acceso() {
     return cerrando ? cerrarConPin(pin) : identificar(pin);
   }
 
+  // Tocar una tarjeta en turno: la marca para cerrar. Tocarla otra vez la desmarca.
+  function toggleCierre(e: { id: string; nombre: string; rol: Rol }) {
+    setError(null);
+    setPinCierre(null);
+    setPendientes(0);
+    if (cerrando?.id === e.id) {
+      setCerrando(null);
+      return;
+    }
+    setCerrando({ id: e.id, nombre: e.nombre, rol: e.rol });
+  }
+
   async function abrirTurnoYEntrar() {
     if (!identificado || !negocioId) return;
     const esDueno = identificado.rol === "dueno";
@@ -413,13 +425,6 @@ export default function Acceso() {
   function cambiarUsuario() {
     setIdentificado(null);
     setFondoTxt("");
-    setError(null);
-  }
-
-  function cancelarCierre() {
-    setCerrando(null);
-    setPinCierre(null);
-    setPendientes(0);
     setError(null);
   }
 
@@ -488,7 +493,7 @@ export default function Acceso() {
               {cerrando ? "Cerrar turno" : "Ingresa tu PIN"}
             </Text>
             {cerrando && (
-              <Text style={{ color: tema.textoSec, fontSize: 15 }}>
+              <Text style={{ color: tema.peligro, fontSize: 15 }}>
                 {cerrando.nombre}
               </Text>
             )}
@@ -501,14 +506,6 @@ export default function Acceso() {
           />
 
           {verificando && <ActivityIndicator color={tema.textoSec} />}
-
-          {cerrando && (
-            <Pressable onPress={cancelarCierre} style={{ padding: 8 }}>
-              <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-                Cancelar
-              </Text>
-            </Pressable>
-          )}
         </View>
 
         <View style={{ width: 360, gap: 12 }}>
@@ -583,7 +580,9 @@ export default function Acceso() {
             <View style={{ gap: 12 }}>
               <Encabezado
                 texto={
-                  cerrando ? "Toca tu nombre para cerrar turno" : "En turno"
+                  cerrando
+                    ? "Escribe tu PIN o toca tu nombre otra vez para cancelar"
+                    : "En turno"
                 }
                 cantidad={cerrando ? undefined : enTurno.length}
               />
@@ -650,21 +649,8 @@ export default function Acceso() {
                   nombre={e.nombre}
                   rol={e.rol}
                   enTurno
-                  seleccionado={cerrando?.id === e.id}
-                  onPress={
-                    cerrando
-                      ? undefined
-                      : () => {
-                          setError(null);
-                          setPinCierre(null);
-                          setPendientes(0);
-                          setCerrando({
-                            id: e.id,
-                            nombre: e.nombre,
-                            rol: e.rol,
-                          });
-                        }
-                  }
+                  cerrar={cerrando?.id === e.id}
+                  onPress={() => toggleCierre(e)}
                 />
               ))}
             </View>
