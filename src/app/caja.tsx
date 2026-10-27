@@ -4,9 +4,10 @@ import {
   abrirCaja,
   cerrarCaja,
   fetchCaja,
+  fetchHistorialCajas,
   fetchMovimientosCaja,
   movimientoCaja,
-  type CierreCaja,
+  type CierreHistorial,
 } from "@/features/empleados/api";
 import { useEmpleado } from "@/features/empleados/sesion";
 import { tema } from "@/theme/tema";
@@ -14,9 +15,18 @@ import { IconArrowLeft } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 
-const money = (n: number) => `$${Number(n).toFixed(2)}`;
+const money = (n: number) =>
+  `${n < 0 ? "-" : ""}$${Math.abs(Number(n)).toFixed(2)}`;
+const signo = (n: number) => `${n > 0 ? "+" : ""}${money(n)}`;
 
 const campo = {
   borderWidth: 1,
@@ -53,6 +63,49 @@ function Seccion({ children }: { children: React.ReactNode }) {
   );
 }
 
+function FilaCierre({ c }: { c: CierreHistorial }) {
+  const fecha = new Date(c.cerrada_at).toLocaleString("es-MX", {
+    day: "2-digit",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const color =
+    c.diferencia === 0
+      ? tema.texto
+      : c.diferencia > 0
+        ? "#3FB27F"
+        : tema.peligro;
+
+  return (
+    <View
+      style={{
+        padding: 14,
+        gap: 6,
+        borderRadius: 12,
+        backgroundColor: tema.superficie2,
+      }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Text style={{ color: tema.texto, fontSize: 14 }}>{fecha}</Text>
+        <Text style={{ color, fontSize: 15, fontWeight: "600" }}>
+          {signo(c.diferencia)}
+        </Text>
+      </View>
+      <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+        Cerró {c.cerrada_por ?? "—"} · Fondo {money(c.fondo)} · Esperado{" "}
+        {money(c.esperado)} · Contado {money(c.conteo)}
+      </Text>
+    </View>
+  );
+}
+
 export default function Caja() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -63,7 +116,6 @@ export default function Caja() {
   const [monto, setMonto] = useState("");
   const [concepto, setConcepto] = useState("");
   const [conteoTxt, setConteoTxt] = useState("");
-  const [cierre, setCierre] = useState<CierreCaja | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,6 +137,13 @@ export default function Caja() {
     queryFn: () => fetchMovimientosCaja(cajaId!),
     enabled: !!cajaId,
     refetchInterval: 5000,
+  });
+
+  const historial = useQuery({
+    queryKey: ["historialCajas", negocioId],
+    queryFn: () =>
+      fetchHistorialCajas(negocioId!, { id: empleado!.id, pin: empleado!.pin }),
+    enabled: !!negocioId && !!empleado && empleado.rol === "dueno",
   });
 
   if (!empleado || !negocioId) return null;
@@ -173,18 +232,16 @@ export default function Caja() {
         setError(r.error ?? "No se pudo cerrar la caja");
         return;
       }
-      setCierre(r);
       setConteoTxt("");
+      setAviso(`Caja cerrada. Diferencia: ${signo(r.diferencia ?? 0)}`);
       qc.invalidateQueries({ queryKey: ["caja"] });
+      qc.invalidateQueries({ queryKey: ["historialCajas"] });
     } catch {
       setError("Sin conexión. Intenta de nuevo.");
     } finally {
       setBusy(false);
     }
   }
-
-  const dif = cierre?.diferencia ?? 0;
-  const difColor = dif === 0 ? tema.texto : dif > 0 ? "#3FB27F" : tema.peligro;
 
   return (
     <ScrollView
@@ -361,7 +418,7 @@ export default function Caja() {
           </Text>
           <Text style={{ color: tema.textoSec, fontSize: 13 }}>
             Cuenta el efectivo y escribe el monto. El sistema calcula la
-            diferencia.
+            diferencia al confirmar.
           </Text>
           <TextInput
             keyboardType="decimal-pad"
@@ -388,37 +445,26 @@ export default function Caja() {
         </Seccion>
       )}
 
-      {cierre?.ok && (
-        <Seccion>
-          <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}>
-            Último cierre
+      {esDueno && (
+        <View style={{ width: 360, gap: 8 }}>
+          <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+            Cierres anteriores
           </Text>
-          <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
-            <Text style={{ color: tema.textoSec }}>Esperado</Text>
-            <Text style={{ color: tema.texto }}>
-              {money(cierre.esperado ?? 0)}
+          {historial.isLoading && <ActivityIndicator color={tema.texto} />}
+          {historial.error && (
+            <Text style={{ color: tema.peligro, fontSize: 13 }}>
+              {(historial.error as Error).message}
             </Text>
-          </View>
-          <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
-            <Text style={{ color: tema.textoSec }}>Contado</Text>
-            <Text style={{ color: tema.texto }}>
-              {money(cierre.conteo ?? 0)}
+          )}
+          {historial.data?.length === 0 && (
+            <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
+              Todavía no hay cierres
             </Text>
-          </View>
-          <View
-            style={{ flexDirection: "row", justifyContent: "space-between" }}
-          >
-            <Text style={{ color: tema.textoSec }}>Diferencia</Text>
-            <Text style={{ color: difColor, fontWeight: "600" }}>
-              {dif > 0 ? "+" : ""}
-              {money(dif)}
-            </Text>
-          </View>
-        </Seccion>
+          )}
+          {historial.data?.map((c) => (
+            <FilaCierre key={c.id} c={c} />
+          ))}
+        </View>
       )}
     </ScrollView>
   );
