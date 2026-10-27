@@ -8,6 +8,29 @@ export type EmpleadoPublico = {
   en_turno: boolean;
 };
 
+export type EmpleadoReporte = {
+  nombre: string;
+  rol: Rol;
+  ventas: number;
+  total: number;
+  propinas: number;
+  minutos: number;
+};
+
+export type ReporteDelDia = {
+  fecha: string;
+  ventas: number;
+  total: number;
+  efectivo: number;
+  tarjeta: number;
+  transferencia: number;
+  propinas: number;
+  gastos: number;
+  retiros: number;
+  abiertos: number;
+  empleados: EmpleadoReporte[];
+};
+
 export type CajaResumen = {
   abierta: boolean;
   id?: string;
@@ -335,4 +358,56 @@ export async function fetchHistorialCajas(
     diferencia: Number(c.diferencia),
     movimientos: Number(c.movimientos),
   }));
+}
+
+export async function fetchReporteDia(
+  negocioId: string,
+  empleado: { id: string; pin: string },
+  diasAtras: number,
+): Promise<ReporteDelDia> {
+  const { data, error } = await supabase.rpc("reporte_dia", {
+    p_negocio: negocioId,
+    p_empleado: empleado.id,
+    p_pin: empleado.pin,
+    p_dias_atras: diasAtras,
+  });
+  if (error) throw error;
+
+  const r = data as {
+    ok: boolean;
+    error?: string;
+    fecha?: string;
+    ventas?: number;
+    total?: number;
+    efectivo?: number;
+    tarjeta?: number;
+    transferencia?: number;
+    propinas?: number;
+    gastos?: number;
+    retiros?: number;
+    abiertos?: number;
+    empleados?: EmpleadoReporte[];
+  };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo cargar el reporte");
+
+  return {
+    fecha: String(r.fecha),
+    ventas: Number(r.ventas),
+    total: Number(r.total),
+    efectivo: Number(r.efectivo),
+    tarjeta: Number(r.tarjeta),
+    transferencia: Number(r.transferencia),
+    propinas: Number(r.propinas),
+    gastos: Number(r.gastos),
+    retiros: Number(r.retiros),
+    abiertos: Number(r.abiertos),
+    empleados: (r.empleados ?? []).map((e) => ({
+      nombre: e.nombre,
+      rol: e.rol,
+      ventas: Number(e.ventas),
+      total: Number(e.total),
+      propinas: Number(e.propinas),
+      minutos: Number(e.minutos),
+    })),
+  };
 }
