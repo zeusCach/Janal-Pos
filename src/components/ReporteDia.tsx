@@ -3,6 +3,7 @@ import { tema } from "@/theme/tema";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 type Props = {
   negocioId: string;
@@ -18,7 +19,7 @@ const ROL: Record<string, string> = {
   cocinero: "Cocina",
 };
 
-function Stat({
+function Dato({
   etiqueta,
   valor,
   color,
@@ -30,16 +31,18 @@ function Stat({
   return (
     <View
       style={{
-        width: 170,
+        width: "48%",
         padding: 16,
         gap: 6,
         borderRadius: 16,
         backgroundColor: tema.superficie,
+        borderWidth: 1,
+        borderColor: tema.borde,
       }}
     >
       <Text style={{ color: tema.textoSec, fontSize: 13 }}>{etiqueta}</Text>
       <Text
-        style={{ color: color ?? tema.texto, fontSize: 20, fontWeight: "600" }}
+        style={{ color: color ?? tema.texto, fontSize: 22, fontWeight: "600" }}
       >
         {valor}
       </Text>
@@ -47,17 +50,54 @@ function Stat({
   );
 }
 
-function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+function Barra({
+  etiqueta,
+  valor,
+  total,
+  color,
+}: {
+  etiqueta: string;
+  valor: number;
+  total: number;
+  color: string;
+}) {
+  const pct = total > 0 ? Math.round((valor / total) * 100) : 0;
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-      <Text style={{ color: tema.textoSec, fontSize: 15 }}>{etiqueta}</Text>
-      <Text style={{ color: tema.texto, fontSize: 15 }}>{valor}</Text>
+    <View style={{ gap: 6 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+        }}
+      >
+        <Text style={{ color: tema.texto, fontSize: 14 }}>{etiqueta}</Text>
+        <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+          {money(valor)} · {pct}%
+        </Text>
+      </View>
+      <View
+        style={{
+          height: 6,
+          borderRadius: 3,
+          backgroundColor: tema.superficie2,
+          overflow: "hidden",
+        }}
+      >
+        <View
+          style={{
+            width: `${pct}%`,
+            height: 6,
+            borderRadius: 3,
+            backgroundColor: color,
+          }}
+        />
+      </View>
     </View>
   );
 }
 
 export function ReporteDia({ negocioId, empleado }: Props) {
-  const [diasAtras, setDiasAtras] = useState(0);
+  const [diasAtras, setDiasAtras] = useState<0 | 1>(0);
 
   const q = useQuery({
     queryKey: ["reporte", negocioId, diasAtras],
@@ -75,145 +115,218 @@ export function ReporteDia({ negocioId, empleado }: Props) {
     : "";
 
   return (
-    <View style={{ width: 560, gap: 16 }}>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {[
-          { id: 0, texto: "Hoy" },
-          { id: 1, texto: "Ayer" },
-        ].map((o) => {
-          const activo = diasAtras === o.id;
-          return (
-            <Pressable
-              key={o.id}
-              onPress={() => setDiasAtras(o.id)}
-              style={{
-                flex: 1,
-                paddingVertical: 10,
-                borderRadius: 10,
-                alignItems: "center",
-                borderWidth: 1,
-                borderColor: activo ? tema.acento : tema.borde,
-                backgroundColor: activo ? tema.acento : tema.superficie2,
-              }}
-            >
-              <Text
-                style={{ color: activo ? "#fff" : tema.texto, fontSize: 14 }}
+    <View style={{ gap: 20 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <View style={{ gap: 2 }}>
+          <Text
+            style={{
+              color: tema.texto,
+              fontSize: 20,
+              fontWeight: "600",
+              textTransform: "capitalize",
+            }}
+          >
+            {titulo || "Reporte"}
+          </Text>
+          <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+            Ventas cobradas en el día, hora de Cancún
+          </Text>
+        </View>
+
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 4,
+            padding: 4,
+            borderRadius: 12,
+            backgroundColor: tema.superficie,
+            width: 200,
+          }}
+        >
+          {[
+            { id: 0 as const, texto: "Hoy" },
+            { id: 1 as const, texto: "Ayer" },
+          ].map((o) => {
+            const activo = diasAtras === o.id;
+            return (
+              <Pressable
+                key={o.id}
+                onPress={() => setDiasAtras(o.id)}
+                style={{
+                  flex: 1,
+                  alignItems: "center",
+                  paddingVertical: 9,
+                  borderRadius: 10,
+                  backgroundColor: activo ? tema.acento : "transparent",
+                }}
               >
-                {o.texto}
-              </Text>
-            </Pressable>
-          );
-        })}
+                <Text
+                  style={{
+                    color: activo ? "#fff" : tema.textoSec,
+                    fontSize: 14,
+                    fontWeight: "500",
+                  }}
+                >
+                  {o.texto}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
 
-      {q.isLoading && <ActivityIndicator color={tema.texto} />}
+      {q.isLoading && <ActivityIndicator color={tema.textoSec} />}
       {q.error && (
-        <Text style={{ color: tema.peligro, fontSize: 13 }}>
+        <Text style={{ color: tema.peligro, fontSize: 14 }}>
           {(q.error as Error).message}
         </Text>
       )}
 
       {r && (
-        <>
-          <Text
-            style={{
-              color: tema.textoSec,
-              fontSize: 14,
-              textTransform: "capitalize",
-            }}
-          >
-            {titulo}
-          </Text>
+        <Animated.View
+          entering={FadeIn.duration(180)}
+          style={{ flexDirection: "row", gap: 20, alignItems: "flex-start" }}
+        >
+          {/* Izquierda: cifras y métodos de pago */}
+          <View style={{ flex: 1, gap: 16 }}>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+              <Dato etiqueta="Ventas" valor={String(r.ventas)} />
+              <Dato etiqueta="Total vendido" valor={money(r.total)} />
+              <Dato
+                etiqueta="Propinas"
+                valor={money(r.propinas)}
+                color="#3FB27F"
+              />
+              <Dato
+                etiqueta="Gastos"
+                valor={money(r.gastos)}
+                color={tema.peligro}
+              />
+              <Dato
+                etiqueta="Retiros"
+                valor={money(r.retiros)}
+                color={tema.peligro}
+              />
+              <Dato
+                etiqueta="Abiertos ahora"
+                valor={diasAtras === 0 ? String(r.abiertos) : "—"}
+              />
+            </View>
 
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-            <Stat etiqueta="Ventas" valor={String(r.ventas)} />
-            <Stat etiqueta="Total vendido" valor={money(r.total)} />
-            <Stat
-              etiqueta="Propinas"
-              valor={money(r.propinas)}
-              color="#3FB27F"
-            />
-            <Stat
-              etiqueta="Gastos"
-              valor={money(r.gastos)}
-              color={tema.peligro}
-            />
-            <Stat
-              etiqueta="Retiros"
-              valor={money(r.retiros)}
-              color={tema.peligro}
-            />
-            <Stat
-              etiqueta="Abiertos ahora"
-              valor={diasAtras === 0 ? String(r.abiertos) : "—"}
-            />
-          </View>
-
-          <View
-            style={{
-              gap: 10,
-              padding: 18,
-              borderRadius: 18,
-              backgroundColor: tema.superficie,
-            }}
-          >
-            <Text
-              style={{ color: tema.texto, fontSize: 15, fontWeight: "500" }}
+            <View
+              style={{
+                gap: 16,
+                padding: 18,
+                borderRadius: 18,
+                backgroundColor: tema.superficie,
+                borderWidth: 1,
+                borderColor: tema.borde,
+              }}
             >
-              Ventas por método
-            </Text>
-            <Fila etiqueta="Efectivo" valor={money(r.efectivo)} />
-            <Fila etiqueta="Tarjeta" valor={money(r.tarjeta)} />
-            <Fila etiqueta="Transferencia" valor={money(r.transferencia)} />
+              <Text
+                style={{ color: tema.texto, fontSize: 16, fontWeight: "600" }}
+              >
+                Ventas por método
+              </Text>
+              <Barra
+                etiqueta="Efectivo"
+                valor={r.efectivo}
+                total={r.total}
+                color="#3FB27F"
+              />
+              <Barra
+                etiqueta="Tarjeta"
+                valor={r.tarjeta}
+                total={r.total}
+                color="#4A8FD9"
+              />
+              <Barra
+                etiqueta="Transferencia"
+                valor={r.transferencia}
+                total={r.total}
+                color="#BA7517"
+              />
+            </View>
           </View>
 
-          <View style={{ gap: 10 }}>
+          {/* Derecha: desglose por empleado */}
+          <View style={{ width: 360, gap: 12 }}>
             <Text style={{ color: tema.textoSec, fontSize: 13 }}>
               Por empleado
             </Text>
+
             {r.empleados.length === 0 && (
               <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
                 Sin movimientos este día
               </Text>
             )}
+
             {r.empleados.map((e) => (
               <View
                 key={e.nombre}
                 style={{
-                  flexDirection: "row",
-                  alignItems: "center",
+                  gap: 10,
                   padding: 14,
-                  gap: 12,
                   borderRadius: 14,
-                  backgroundColor: tema.superficie2,
+                  backgroundColor: tema.superficie,
+                  borderWidth: 1,
+                  borderColor: tema.borde,
                 }}
               >
-                <View style={{ flex: 1, gap: 2 }}>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <View style={{ gap: 2 }}>
+                    <Text
+                      style={{
+                        color: tema.texto,
+                        fontSize: 15,
+                        fontWeight: "500",
+                      }}
+                    >
+                      {e.nombre}
+                    </Text>
+                    <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+                      {ROL[e.rol] ?? e.rol} · {horas(e.minutos)}
+                    </Text>
+                  </View>
                   <Text
                     style={{
                       color: tema.texto,
                       fontSize: 15,
-                      fontWeight: "500",
+                      fontWeight: "600",
                     }}
                   >
-                    {e.nombre}
-                  </Text>
-                  <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-                    {ROL[e.rol] ?? e.rol} · {horas(e.minutos)}
+                    {money(e.total)}
                   </Text>
                 </View>
-                <View style={{ alignItems: "flex-end", gap: 2 }}>
-                  <Text style={{ color: tema.texto, fontSize: 14 }}>
-                    {e.ventas} venta(s) · {money(e.total)}
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+                    {e.ventas} venta(s)
                   </Text>
-                  <Text style={{ color: "#3FB27F", fontSize: 12 }}>
+                  <Text style={{ color: "#3FB27F", fontSize: 13 }}>
                     Propinas {money(e.propinas)}
                   </Text>
                 </View>
               </View>
             ))}
           </View>
-        </>
+        </Animated.View>
       )}
     </View>
   );
