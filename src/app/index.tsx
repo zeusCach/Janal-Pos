@@ -1,10 +1,18 @@
+import { ModalCobro } from "@/components/ModalCobro";
+import { ModalTicket } from "@/components/ModalTicket";
 import {
   fetchCatalogo,
   fetchMesas,
   fetchNegocioId,
 } from "@/features/catalogo/api";
 import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
-import { fetchPedidosAbiertos, guardarPedido } from "@/features/pedidos/api";
+import {
+  cobrarPedido,
+  fetchPedidosAbiertos,
+  fetchTicket,
+  guardarPedido,
+  type Ticket,
+} from "@/features/pedidos/api";
 import { totalPedido } from "@/features/pedidos/calculos";
 import { useCarrito } from "@/features/pedidos/carrito";
 import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
@@ -59,6 +67,8 @@ export default function Venta() {
   const [editando, setEditando] = useState<string | null>(null);
   const [cobrando, setCobrando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cobroAbierto, setCobroAbierto] = useState(false);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
 
   const negocio = useQuery({ queryKey: ["negocio"], queryFn: fetchNegocioId });
   const negocioId = negocio.data ?? null;
@@ -86,8 +96,6 @@ export default function Venta() {
   const ultimoGuardado = useRef<Record<string, string>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastSaveAt = useRef(0);
-
-  const hidratadoRef = useRef(false);
 
   // Sincroniza con el servidor sin pisar lo que estás editando
   useEffect(() => {
@@ -131,7 +139,7 @@ export default function Venta() {
       clearTimeout(timers.current[p.clave]);
       timers.current[p.clave] = setTimeout(async () => {
         try {
-          const id = await guardarPedido(negocioId, p, false);
+          const id = await guardarPedido(negocioId, p);
           ultimoGuardado.current[p.clave] = f;
           lastSaveAt.current = Date.now();
           if (id && !p.pedidoId) carrito.setPedidoId(p.clave, id);
@@ -184,16 +192,29 @@ export default function Venta() {
     agregarLinea(p, null);
   }
 
-  async function cobrar() {
+  async function cobrar(
+    metodo: "efectivo" | "tarjeta" | "transferencia",
+    recibido: number | null,
+  ) {
     if (!pedido || !pedido.lineas.length || !negocioId) return;
     setCobrando(true);
     setError(null);
     try {
       clearTimeout(timers.current[pedido.clave]);
-      await guardarPedido(negocioId, pedido, true);
+      const res = await cobrarPedido(negocioId, pedido, metodo, recibido);
+
+      // Cerramos en memoria antes de pedir el ticket, para evitar doble cobro
       carrito.cerrar(pedido.clave);
       setPendiente(null);
+      setCobroAbierto(false);
+      qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
       qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
+
+      try {
+        setTicket(await fetchTicket(res.pedido_id));
+      } catch {
+        setError("Cobro guardado, pero no se pudo cargar el ticket.");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cobrar");
     } finally {
@@ -353,7 +374,6 @@ export default function Venta() {
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
           {(mesas.data ?? []).map((m: Mesa) => {
             const activa = pedido?.tipo === "mesa" && pedido.mesaId === m.id;
-            const estado = m.estado;
             return (
               <Pressable
                 key={m.id}
@@ -384,7 +404,7 @@ export default function Venta() {
                     width: 8,
                     height: 8,
                     borderRadius: 4,
-                    backgroundColor: ESTADO_COLOR[estado],
+                    backgroundColor: ESTADO_COLOR[m.estado],
                   }}
                 />
               </Pressable>
@@ -532,7 +552,7 @@ export default function Venta() {
         </View>
 
         <Pressable
-          onPress={cobrar}
+          onPress={() => setCobroAbierto(true)}
           disabled={!pedido?.lineas.length || cobrando}
           style={{
             flexDirection: "row",
@@ -555,6 +575,16 @@ export default function Venta() {
           )}
         </Pressable>
       </View>
+
+      <ModalCobro
+        visible={cobroAbierto}
+        total={total}
+        cobrando={cobrando}
+        error={error}
+        onCobrar={cobrar}
+        onClose={() => setCobroAbierto(false)}
+      />
+      <ModalTicket ticket={ticket} onClose={() => setTicket(null)} />
     </View>
   );
 }
