@@ -30,6 +30,7 @@ type Props = {
   rol: Rol;
   enTurno: boolean;
   seleccionado?: boolean;
+  cerrar?: boolean;
   onPress?: () => void;
 };
 
@@ -38,9 +39,31 @@ export function TarjetaEmpleado({
   rol,
   enTurno,
   seleccionado,
+  cerrar,
   onPress,
 }: Props) {
   const color = ROL_COLOR[rol];
+
+  const borde = cerrar
+    ? tema.peligro
+    : seleccionado
+      ? tema.acento
+      : enTurno
+        ? "#1F9D55"
+        : tema.borde;
+
+  const fondo = cerrar
+    ? "#3A2A2C"
+    : seleccionado
+      ? tema.superficie2
+      : tema.superficie;
+
+  const estado = cerrar ? "Cerrar turno" : enTurno ? "En turno" : "Sin turno";
+  const colorEstado = cerrar
+    ? tema.peligro
+    : enTurno
+      ? "#3FB27F"
+      : tema.textoMuted;
 
   return (
     <Pressable
@@ -58,13 +81,9 @@ export function TarjetaEmpleado({
           gap: 14,
           padding: 14,
           borderRadius: 16,
-          borderWidth: 1,
-          borderColor: seleccionado
-            ? tema.acento
-            : enTurno
-              ? "#1F9D55"
-              : tema.borde,
-          backgroundColor: seleccionado ? tema.superficie2 : tema.superficie,
+          borderWidth: cerrar ? 2 : 1,
+          borderColor: borde,
+          backgroundColor: fondo,
         }}
       >
         <View
@@ -100,17 +119,10 @@ export function TarjetaEmpleado({
               width: 7,
               height: 7,
               borderRadius: 4,
-              backgroundColor: enTurno ? "#3FB27F" : tema.textoMuted,
+              backgroundColor: colorEstado,
             }}
           />
-          <Text
-            style={{
-              color: enTurno ? "#3FB27F" : tema.textoMuted,
-              fontSize: 12,
-            }}
-          >
-            {enTurno ? "En turno" : "Sin turno"}
-          </Text>
+          <Text style={{ color: colorEstado, fontSize: 12 }}>{estado}</Text>
         </View>
       </Animated.View>
     </Pressable>
