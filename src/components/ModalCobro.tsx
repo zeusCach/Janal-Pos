@@ -1,17 +1,17 @@
 import { tema } from "@/theme/tema";
 import {
-    IconArrowsExchange,
-    IconCash,
-    IconCreditCard,
+  IconArrowsExchange,
+  IconCash,
+  IconCreditCard,
 } from "@tabler/icons-react-native";
 import { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Modal,
-    Pressable,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 type Metodo = "efectivo" | "tarjeta" | "transferencia";
@@ -21,7 +21,7 @@ type Props = {
   total: number;
   cobrando: boolean;
   error: string | null;
-  onCobrar: (metodo: Metodo, recibido: number | null) => void;
+  onCobrar: (metodo: Metodo, recibido: number | null, propina: number) => void;
   onClose: () => void;
 };
 
@@ -47,6 +47,16 @@ const boton = (activo: boolean) => ({
   backgroundColor: activo ? tema.acento : tema.superficie2,
 });
 
+const campo = {
+  borderWidth: 1,
+  borderColor: tema.borde,
+  borderRadius: 8,
+  padding: 12,
+  fontSize: 18,
+  color: tema.texto,
+  backgroundColor: tema.fondo,
+};
+
 export function ModalCobro({
   visible,
   total,
@@ -57,11 +67,13 @@ export function ModalCobro({
 }: Props) {
   const [metodo, setMetodo] = useState<Metodo>("efectivo");
   const [recibidoTxt, setRecibidoTxt] = useState("");
+  const [propinaTxt, setPropinaTxt] = useState("");
 
   useEffect(() => {
     if (!visible) {
       setMetodo("efectivo");
       setRecibidoTxt("");
+      setPropinaTxt("");
     }
   }, [visible]);
 
@@ -175,15 +187,7 @@ export function ModalCobro({
                 placeholderTextColor={tema.textoMuted}
                 value={recibidoTxt}
                 onChangeText={setRecibidoTxt}
-                style={{
-                  borderWidth: 1,
-                  borderColor: tema.borde,
-                  borderRadius: 8,
-                  padding: 12,
-                  fontSize: 18,
-                  color: tema.texto,
-                  backgroundColor: tema.fondo,
-                }}
+                style={campo}
               />
 
               <View
@@ -211,6 +215,20 @@ export function ModalCobro({
             </View>
           )}
 
+          <View style={{ gap: 6 }}>
+            <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+              Propina (opcional)
+            </Text>
+            <TextInput
+              keyboardType="decimal-pad"
+              placeholder="$0"
+              placeholderTextColor={tema.textoMuted}
+              value={propinaTxt}
+              onChangeText={setPropinaTxt}
+              style={{ ...campo, fontSize: 16 }}
+            />
+          </View>
+
           {error && (
             <Text style={{ color: tema.peligro, fontSize: 13 }}>{error}</Text>
           )}
@@ -223,7 +241,13 @@ export function ModalCobro({
               <Text style={{ color: tema.texto }}>Cancelar</Text>
             </Pressable>
             <Pressable
-              onPress={() => onCobrar(metodo, esEfectivo ? recibido : null)}
+              onPress={() =>
+                onCobrar(
+                  metodo,
+                  esEfectivo ? recibido : null,
+                  Number(propinaTxt) || 0,
+                )
+              }
               disabled={!puedeCobrar}
               style={{
                 flex: 1,

@@ -45,26 +45,34 @@ export async function cobrarPedido(
   p: Pedido,
   metodo: "efectivo" | "tarjeta" | "transferencia",
   recibido: number | null,
+  empleado: { id: string; pin: string },
+  propina: number,
 ) {
-  const { data, error } = await supabase.rpc("guardar_pedido", {
-    p_negocio_id: negocioId,
+  const { data, error } = await supabase.rpc("cobrar_con_pin", {
+    p_negocio: negocioId,
+    p_empleado: empleado.id,
+    p_pin: empleado.pin,
     p_pedido_id: p.pedidoId,
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
     p_items: itemsDe(p),
-    p_cobrar: true,
     p_metodo: metodo,
     p_recibido: recibido,
+    p_propina: propina,
   });
   if (error) throw error;
-  return data as {
+
+  const r = data as {
+    ok: boolean;
+    error?: string;
     pedido_id: string;
     folio: number;
     total: number;
     cambio: number;
   };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo cobrar");
+  return r;
 }
-
 export async function fetchTicket(pedidoId: string): Promise<Ticket> {
   const { data, error } = await supabase
     .from("pedidos")
