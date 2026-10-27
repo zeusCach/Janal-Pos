@@ -20,6 +20,19 @@ export type CajaResumen = {
   en_caja?: number;
 };
 
+export type CierreHistorial = {
+  id: string;
+  abierta_at: string;
+  cerrada_at: string;
+  abierta_por: string | null;
+  cerrada_por: string | null;
+  fondo: number;
+  esperado: number;
+  conteo: number;
+  diferencia: number;
+  movimientos: number;
+};
+
 export type TurnoActivo = {
   id: string;
   entrada_at: string;
@@ -293,5 +306,33 @@ export async function fetchMovimientosCaja(
     concepto: m.concepto,
     created_at: m.created_at,
     quien: m.empleados?.nombre ?? "—",
+  }));
+}
+
+export async function fetchHistorialCajas(
+  negocioId: string,
+  empleado: { id: string; pin: string },
+): Promise<CierreHistorial[]> {
+  const { data, error } = await supabase.rpc("historial_cajas", {
+    p_negocio: negocioId,
+    p_empleado: empleado.id,
+    p_pin: empleado.pin,
+  });
+  if (error) throw error;
+
+  const r = data as {
+    ok: boolean;
+    error?: string;
+    cierres?: CierreHistorial[];
+  };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo cargar el historial");
+
+  return (r.cierres ?? []).map((c) => ({
+    ...c,
+    fondo: Number(c.fondo),
+    esperado: Number(c.esperado),
+    conteo: Number(c.conteo),
+    diferencia: Number(c.diferencia),
+    movimientos: Number(c.movimientos),
   }));
 }
