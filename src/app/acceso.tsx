@@ -24,6 +24,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 type Identidad = {
   id: string;
@@ -44,7 +45,7 @@ function Reloj() {
   }, []);
 
   return (
-    <Text style={{ color: tema.texto, fontSize: 22, fontWeight: "600" }}>
+    <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "500" }}>
       {ahora.toLocaleTimeString("es-MX", {
         hour: "numeric",
         minute: "2-digit",
@@ -70,23 +71,50 @@ function Boton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={{
-        width: 360,
+      style={({ pressed }) => ({
+        width: "100%",
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        padding: 16,
-        borderRadius: 16,
+        paddingVertical: 15,
+        borderRadius: 14,
         backgroundColor: color,
-        opacity: disabled ? 0.5 : 1,
-      }}
+        opacity: disabled ? 0.5 : pressed ? 0.9 : 1,
+        transform: [{ scale: pressed ? 0.985 : 1 }],
+      })}
     >
       {children}
       <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
         {texto}
       </Text>
     </Pressable>
+  );
+}
+
+function Encabezado({ texto, cantidad }: { texto: string; cantidad?: number }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <Text style={{ color: tema.textoSec, fontSize: 13, letterSpacing: 0.4 }}>
+        {texto}
+      </Text>
+      {cantidad !== undefined && cantidad > 0 && (
+        <View
+          style={{
+            minWidth: 22,
+            paddingHorizontal: 7,
+            paddingVertical: 2,
+            borderRadius: 11,
+            alignItems: "center",
+            backgroundColor: "#1F9D5533",
+          }}
+        >
+          <Text style={{ color: "#3FB27F", fontSize: 12, fontWeight: "600" }}>
+            {cantidad}
+          </Text>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -141,7 +169,8 @@ function ResumenView({
   const esCocina = r.rol === "cocinero";
 
   return (
-    <View
+    <Animated.View
+      entering={FadeIn.duration(220)}
       style={{
         flex: 1,
         backgroundColor: tema.fondo,
@@ -151,7 +180,7 @@ function ResumenView({
         padding: 32,
       }}
     >
-      <Text style={{ color: tema.textoSec, fontSize: 16 }}>Turno cerrado</Text>
+      <Text style={{ color: tema.textoSec, fontSize: 15 }}>Turno cerrado</Text>
       <Text style={{ color: tema.texto, fontSize: 32, fontWeight: "600" }}>
         {r.nombre}
       </Text>
@@ -198,7 +227,7 @@ function ResumenView({
         style={{
           width: 360,
           padding: 16,
-          borderRadius: 16,
+          borderRadius: 14,
           alignItems: "center",
           backgroundColor: tema.acento,
         }}
@@ -207,7 +236,7 @@ function ResumenView({
           Listo
         </Text>
       </Pressable>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -250,7 +279,6 @@ export default function Acceso() {
     refetchInterval: 5000,
   });
 
-  // Solo leemos si la caja está abierta. El saldo nunca se muestra en esta pantalla.
   const caja = useQuery({
     queryKey: ["caja", negocioId],
     queryFn: () => fetchCaja(negocioId!),
@@ -403,53 +431,68 @@ export default function Acceso() {
 
   return (
     <View
-      style={{ flex: 1, backgroundColor: tema.fondo, padding: 24, gap: 24 }}
+      style={{
+        flex: 1,
+        backgroundColor: tema.fondo,
+        paddingHorizontal: 40,
+        paddingVertical: 20,
+      }}
     >
+      {/* Barra superior */}
       <View
         style={{
           flexDirection: "row",
-          justifyContent: "space-between",
           alignItems: "center",
+          justifyContent: "space-between",
         }}
       >
         <Pressable
           onPress={() => supabase.auth.signOut()}
-          style={{
+          style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
-            paddingVertical: 10,
-            paddingHorizontal: 16,
-            borderRadius: 12,
-            backgroundColor: tema.superficie,
-          }}
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: 10,
+            opacity: pressed ? 0.7 : 1,
+          })}
         >
           <IconLogout size={16} color={tema.textoSec} />
           <Text style={{ color: tema.textoSec, fontSize: 14 }}>
             Cerrar sesión
           </Text>
         </Pressable>
+
+        <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "600" }}>
+          {nombreNegocio.data ?? ""}
+        </Text>
+
         <Reloj />
       </View>
 
-      <View style={{ flex: 1, flexDirection: "row", gap: 40 }}>
-        <View style={{ width: 340, alignItems: "center", gap: 28 }}>
-          <Text
-            style={{
-              color: tema.texto,
-              fontSize: 26,
-              fontWeight: "600",
-              textAlign: "center",
-            }}
-          >
-            {cerrando ? "Cerrar turno" : (nombreNegocio.data ?? " ")}
-          </Text>
-
-          {cerrando && (
-            <Text style={{ color: tema.textoSec, fontSize: 16 }}>
-              {cerrando.nombre}
+      {/* Cuerpo: PIN a la izquierda, turnos a la derecha */}
+      <View
+        style={{
+          flexDirection: "row",
+          gap: 48,
+          marginTop: 32,
+          alignItems: "flex-start",
+        }}
+      >
+        <View style={{ width: 320, alignItems: "center", gap: 20 }}>
+          <View style={{ alignItems: "center", gap: 6 }}>
+            <Text
+              style={{ color: tema.texto, fontSize: 20, fontWeight: "600" }}
+            >
+              {cerrando ? "Cerrar turno" : "Ingresa tu PIN"}
             </Text>
-          )}
+            {cerrando && (
+              <Text style={{ color: tema.textoSec, fontSize: 15 }}>
+                {cerrando.nombre}
+              </Text>
+            )}
+          </View>
 
           <PinPad
             key={cerrando?.id ?? "entrada"}
@@ -457,7 +500,7 @@ export default function Acceso() {
             error={identificado ? null : error}
           />
 
-          {verificando && <ActivityIndicator color={tema.texto} />}
+          {verificando && <ActivityIndicator color={tema.textoSec} />}
 
           {cerrando && (
             <Pressable onPress={cancelarCierre} style={{ padding: 8 }}>
@@ -468,9 +511,11 @@ export default function Acceso() {
           )}
         </View>
 
-        <View style={{ flex: 1, alignItems: "center", gap: 20 }}>
+        <View style={{ width: 360, gap: 12 }}>
           {identificado ? (
-            <>
+            <Animated.View entering={FadeIn.duration(180)} style={{ gap: 16 }}>
+              <Encabezado texto="Confirmar entrada" />
+
               <TarjetaEmpleado
                 nombre={identificado.nombre}
                 rol={identificado.rol}
@@ -485,20 +530,19 @@ export default function Acceso() {
                   value={fondoTxt}
                   onChangeText={setFondoTxt}
                   style={{
-                    width: 360,
                     padding: 14,
-                    borderRadius: 12,
+                    borderRadius: 14,
                     fontSize: 16,
                     color: tema.texto,
                     backgroundColor: tema.superficie,
+                    borderWidth: 1,
+                    borderColor: tema.borde,
                   }}
                 />
               )}
 
               {!esDueno && !cajaAbierta && (
-                <Text
-                  style={{ color: tema.textoMuted, fontSize: 14, width: 360 }}
-                >
+                <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
                   La caja está cerrada. El dueño la abre al iniciar turno.
                 </Text>
               )}
@@ -526,16 +570,27 @@ export default function Acceso() {
                 </Text>
               )}
 
-              <Pressable onPress={cambiarUsuario} style={{ padding: 8 }}>
+              <Pressable
+                onPress={cambiarUsuario}
+                style={{ alignSelf: "center", padding: 8 }}
+              >
                 <Text style={{ color: tema.textoSec, fontSize: 14 }}>
                   Cambiar de usuario
                 </Text>
               </Pressable>
-            </>
+            </Animated.View>
           ) : (
-            <View style={{ width: 360, gap: 14 }}>
+            <View style={{ gap: 12 }}>
+              <Encabezado
+                texto={
+                  cerrando ? "Toca tu nombre para cerrar turno" : "En turno"
+                }
+                cantidad={cerrando ? undefined : enTurno.length}
+              />
+
               {cerrando && pendientes > 0 && pinCierre && (
-                <View
+                <Animated.View
+                  entering={FadeIn.duration(180)}
                   style={{
                     gap: 10,
                     padding: 16,
@@ -559,12 +614,13 @@ export default function Acceso() {
                     <Pressable
                       key={e.id}
                       onPress={() => cerrarConPin(pinCierre, e.id)}
-                      style={{
+                      style={({ pressed }) => ({
                         padding: 14,
                         borderRadius: 12,
                         alignItems: "center",
                         backgroundColor: tema.acento,
-                      }}
+                        opacity: pressed ? 0.9 : 1,
+                      })}
                     >
                       <Text
                         style={{
@@ -577,16 +633,10 @@ export default function Acceso() {
                       </Text>
                     </Pressable>
                   ))}
-                </View>
+                </Animated.View>
               )}
 
-              <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-                {cerrando
-                  ? "Toca tu nombre para cerrar turno"
-                  : "En turno ahora"}
-              </Text>
-
-              {lista.isLoading && <ActivityIndicator color={tema.texto} />}
+              {lista.isLoading && <ActivityIndicator color={tema.textoSec} />}
 
               {!lista.isLoading && enTurno.length === 0 && (
                 <Text style={{ color: tema.textoMuted, fontSize: 15 }}>
@@ -595,17 +645,27 @@ export default function Acceso() {
               )}
 
               {enTurno.map((e) => (
-                <Pressable
+                <TarjetaEmpleado
                   key={e.id}
-                  onPress={() => {
-                    setError(null);
-                    setPinCierre(null);
-                    setPendientes(0);
-                    setCerrando({ id: e.id, nombre: e.nombre, rol: e.rol });
-                  }}
-                >
-                  <TarjetaEmpleado nombre={e.nombre} rol={e.rol} enTurno />
-                </Pressable>
+                  nombre={e.nombre}
+                  rol={e.rol}
+                  enTurno
+                  seleccionado={cerrando?.id === e.id}
+                  onPress={
+                    cerrando
+                      ? undefined
+                      : () => {
+                          setError(null);
+                          setPinCierre(null);
+                          setPendientes(0);
+                          setCerrando({
+                            id: e.id,
+                            nombre: e.nombre,
+                            rol: e.rol,
+                          });
+                        }
+                  }
+                />
               ))}
             </View>
           )}

@@ -1,6 +1,7 @@
 import type { Rol } from "@/features/empleados/sesion";
-import { IconUserCircle } from "@tabler/icons-react-native";
-import { Text, View } from "react-native";
+import { tema } from "@/theme/tema";
+import { Pressable, Text, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 const ROL_TEXTO: Record<Rol, string> = {
   dueno: "Dueño",
@@ -8,65 +9,110 @@ const ROL_TEXTO: Record<Rol, string> = {
   cocinero: "Cocina",
 };
 
+const ROL_COLOR: Record<Rol, string> = {
+  dueno: "#4A8FD9",
+  servicio: "#E0A030",
+  cocinero: "#D85A30",
+};
+
+function iniciales(nombre: string) {
+  return nombre
+    .split(" ")
+    .filter(Boolean)
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+}
+
 type Props = {
   nombre: string;
   rol: Rol;
   enTurno: boolean;
+  seleccionado?: boolean;
+  onPress?: () => void;
 };
 
-export function TarjetaEmpleado({ nombre, rol, enTurno }: Props) {
-  const texto = "#FFFFFF";
+export function TarjetaEmpleado({
+  nombre,
+  rol,
+  enTurno,
+  seleccionado,
+  onPress,
+}: Props) {
+  const color = ROL_COLOR[rol];
 
   return (
-    <View
-      style={{
-        width: 360,
-        padding: 24,
-        gap: 18,
-        borderRadius: 24,
-        backgroundColor: enTurno ? "#1F9D55" : "#3A424C",
-      }}
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => ({
+        transform: [{ scale: pressed ? 0.98 : 1 }],
+      })}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+      <Animated.View
+        entering={FadeIn.duration(180)}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 14,
+          padding: 14,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: seleccionado
+            ? tema.acento
+            : enTurno
+              ? "#1F9D55"
+              : tema.borde,
+          backgroundColor: seleccionado ? tema.superficie2 : tema.superficie,
+        }}
+      >
         <View
           style={{
-            width: 64,
-            height: 64,
-            borderRadius: 32,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: "rgba(255,255,255,0.18)",
+            backgroundColor: `${color}33`,
           }}
         >
-          <IconUserCircle size={42} color={texto} strokeWidth={1.5} />
+          <Text style={{ color, fontSize: 15, fontWeight: "600" }}>
+            {iniciales(nombre)}
+          </Text>
         </View>
 
-        <View style={{ flex: 1, gap: 4 }}>
+        <View style={{ flex: 1, gap: 2 }}>
           <Text
             numberOfLines={1}
-            style={{ color: texto, fontSize: 22, fontWeight: "600" }}
+            style={{ color: tema.texto, fontSize: 17, fontWeight: "500" }}
           >
             {nombre}
           </Text>
-          <Text style={{ color: texto, opacity: 0.8, fontSize: 14 }}>
+          <Text style={{ color: tema.textoSec, fontSize: 13 }}>
             {ROL_TEXTO[rol]}
           </Text>
         </View>
-      </View>
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <View
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: 4,
-            backgroundColor: enTurno ? "#A6F0C6" : "#B0B7C0",
-          }}
-        />
-        <Text style={{ color: texto, opacity: 0.9, fontSize: 13 }}>
-          {enTurno ? "En turno" : "Sin turno"}
-        </Text>
-      </View>
-    </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View
+            style={{
+              width: 7,
+              height: 7,
+              borderRadius: 4,
+              backgroundColor: enTurno ? "#3FB27F" : tema.textoMuted,
+            }}
+          />
+          <Text
+            style={{
+              color: enTurno ? "#3FB27F" : tema.textoMuted,
+              fontSize: 12,
+            }}
+          >
+            {enTurno ? "En turno" : "Sin turno"}
+          </Text>
+        </View>
+      </Animated.View>
+    </Pressable>
   );
 }
