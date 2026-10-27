@@ -1,57 +1,274 @@
 import { PinPad } from "@/components/PinPad";
+import { TarjetaEmpleado } from "@/components/TarjetaEmpleado";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
-    fetchEmpleados,
-    verificarPin,
-    type EmpleadoPublico,
+  cerrarTurnoPin,
+  fetchEmpleados,
+  identificarPin,
+  registrarTurno,
+  type ResumenCierre,
 } from "@/features/empleados/api";
-import { useEmpleado } from "@/features/empleados/sesion";
+import { useEmpleado, type Rol } from "@/features/empleados/sesion";
 import { supabase } from "@/lib/supabase";
 import { tema } from "@/theme/tema";
-import { IconArrowLeft, IconLogout } from "@tabler/icons-react-native";
-import { useQuery } from "@tanstack/react-query";
+import { IconLogin, IconLogout } from "@tabler/icons-react-native";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    Text,
-    View,
+  ActivityIndicator,
+  Pressable,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
-const ROL_TEXTO = { dueno: "Dueño", servicio: "Servicio", cocinero: "Cocina" };
-const ROL_COLOR = {
-  dueno: "#4A8FD9",
-  servicio: "#E0A030",
-  cocinero: "#D85A30",
+type Identidad = {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  en_turno: boolean;
+  pin: string;
 };
+
+type Cierre = { id: string; nombre: string; rol: Rol };
+
+function Reloj() {
+  const [ahora, setAhora] = useState(new Date());
+
+  useEffect(() => {
+    const id = setInterval(() => setAhora(new Date()), 15000);
+    return () => clearInterval(id);
+  }, []);
+
+  return (
+    <Text style={{ color: tema.texto, fontSize: 22, fontWeight: "600" }}>
+      {ahora.toLocaleTimeString("es-MX", {
+        hour: "numeric",
+        minute: "2-digit",
+      })}
+    </Text>
+  );
+}
+
+function Boton({
+  texto,
+  color,
+  onPress,
+  disabled,
+  children,
+}: {
+  texto: string;
+  color: string;
+  onPress: () => void;
+  disabled?: boolean;
+  children?: ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={{
+        width: 360,
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        padding: 16,
+        borderRadius: 16,
+        backgroundColor: color,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      {children}
+      <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
+        {texto}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Stat({
+  etiqueta,
+  valor,
+  color,
+}: {
+  etiqueta: string;
+  valor: string;
+  color?: string;
+}) {
+  return (
+    <View
+      style={{
+        width: 170,
+        padding: 18,
+        gap: 6,
+        borderRadius: 18,
+        backgroundColor: tema.superficie,
+      }}
+    >
+      <Text style={{ color: tema.textoSec, fontSize: 13 }}>{etiqueta}</Text>
+      <Text
+        style={{ color: color ?? tema.texto, fontSize: 22, fontWeight: "600" }}
+      >
+        {valor}
+      </Text>
+    </View>
+  );
+}
+
+function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      <Text style={{ color: tema.textoSec, fontSize: 15 }}>{etiqueta}</Text>
+      <Text style={{ color: tema.texto, fontSize: 15 }}>{valor}</Text>
+    </View>
+  );
+}
+
+function ResumenView({
+  r,
+  onListo,
+}: {
+  r: ResumenCierre;
+  onListo: () => void;
+}) {
+  const dinero = (n?: number) => `$${Number(n ?? 0).toFixed(2)}`;
+  const minutos = r.minutos ?? 0;
+  const horas = `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
+  const esCocina = r.rol === "cocinero";
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: tema.fondo,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 28,
+        padding: 32,
+      }}
+    >
+      <Text style={{ color: tema.textoSec, fontSize: 16 }}>Turno cerrado</Text>
+      <Text style={{ color: tema.texto, fontSize: 32, fontWeight: "600" }}>
+        {r.nombre}
+      </Text>
+
+      <View style={{ flexDirection: "row", gap: 16 }}>
+        {!esCocina && <Stat etiqueta="Ventas" valor={String(r.ventas ?? 0)} />}
+        {!esCocina && (
+          <Stat etiqueta="Total vendido" valor={dinero(r.total_vendido)} />
+        )}
+        {!esCocina && (
+          <Stat
+            etiqueta="Propinas"
+            valor={dinero(r.propinas)}
+            color="#3FB27F"
+          />
+        )}
+        <Stat etiqueta="Horas trabajadas" valor={horas} />
+      </View>
+
+      {!esCocina && (
+        <View
+          style={{
+            width: 560,
+            padding: 18,
+            gap: 10,
+            borderRadius: 18,
+            backgroundColor: tema.superficie,
+          }}
+        >
+          <Fila etiqueta="Efectivo" valor={dinero(r.efectivo)} />
+          <Fila etiqueta="Tarjeta" valor={dinero(r.tarjeta)} />
+          <Fila etiqueta="Transferencia" valor={dinero(r.transferencia)} />
+        </View>
+      )}
+
+      <Pressable
+        onPress={onListo}
+        style={{
+          width: 360,
+          padding: 16,
+          borderRadius: 16,
+          alignItems: "center",
+          backgroundColor: tema.acento,
+        }}
+      >
+        <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
+          Listo
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function Acceso() {
   const router = useRouter();
+  const qc = useQueryClient();
   const entrar = useEmpleado((s) => s.entrar);
-  const [elegido, setElegido] = useState<EmpleadoPublico | null>(null);
+
+  const [identificado, setIdentificado] = useState<Identidad | null>(null);
+  const [cerrando, setCerrando] = useState<Cierre | null>(null);
+  const [resumen, setResumen] = useState<ResumenCierre | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [verificando, setVerificando] = useState(false);
+  const [abriendo, setAbriendo] = useState(false);
+  const [fondoTxt, setFondoTxt] = useState("");
 
   const negocio = useQuery({ queryKey: ["negocio"], queryFn: fetchNegocioId });
   const negocioId = negocio.data ?? null;
+
+  const nombreNegocio = useQuery({
+    queryKey: ["negocio-nombre", negocioId],
+    enabled: !!negocioId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("negocios")
+        .select("nombre")
+        .eq("id", negocioId!)
+        .single();
+      if (error) throw error;
+      return data.nombre as string;
+    },
+  });
 
   const lista = useQuery({
     queryKey: ["empleados", negocioId],
     queryFn: () => fetchEmpleados(negocioId!),
     enabled: !!negocioId,
+    refetchInterval: 5000,
   });
 
-  async function validar(pin: string) {
-    if (!elegido || !negocioId) return;
+  const enTurno = (lista.data ?? []).filter((e) => e.en_turno);
+
+  function entrarAlPos(p: Identidad) {
+    entrar({ id: p.id, nombre: p.nombre, rol: p.rol, pin: p.pin });
+    router.replace("/");
+  }
+
+  async function identificar(pin: string) {
+    if (!negocioId) return;
     setVerificando(true);
     setError(null);
     try {
-      const r = await verificarPin(negocioId, elegido.id, pin);
-      if (!r.ok) return setError(r.error ?? "PIN incorrecto");
-      entrar({ id: elegido.id, nombre: elegido.nombre, rol: elegido.rol, pin });
-      router.replace("/");
+      const r = await identificarPin(negocioId, pin);
+      if (!r.ok || !r.empleado_id || !r.nombre || !r.rol) {
+        setError(r.error ?? "PIN incorrecto");
+        return;
+      }
+      const persona: Identidad = {
+        id: r.empleado_id,
+        nombre: r.nombre,
+        rol: r.rol,
+        en_turno: !!r.en_turno,
+        pin,
+      };
+      if (persona.en_turno) {
+        entrarAlPos(persona);
+        return;
+      }
+      setIdentificado(persona);
     } catch {
       setError("No se pudo verificar. Revisa la conexión.");
     } finally {
@@ -59,121 +276,228 @@ export default function Acceso() {
     }
   }
 
+  async function cerrarConPin(pin: string) {
+    if (!cerrando || !negocioId) return;
+    setVerificando(true);
+    setError(null);
+    try {
+      const r = await cerrarTurnoPin(negocioId, cerrando.id, pin);
+      if (!r.ok) {
+        setError(r.error ?? "PIN incorrecto");
+        return;
+      }
+      setCerrando(null);
+      setResumen(r);
+      qc.invalidateQueries({ queryKey: ["empleados"] });
+      qc.invalidateQueries({ queryKey: ["turno"] });
+    } catch {
+      setError("No se pudo cerrar el turno. Revisa la conexión.");
+    } finally {
+      setVerificando(false);
+    }
+  }
+
+  function manejarPin(pin: string) {
+    return cerrando ? cerrarConPin(pin) : identificar(pin);
+  }
+
+  async function abrirTurno() {
+    if (!identificado || !negocioId) return;
+    setAbriendo(true);
+    setError(null);
+    try {
+      const r = await registrarTurno(
+        negocioId,
+        identificado.id,
+        identificado.pin,
+        "entrar",
+        Number(fondoTxt) || 0,
+      );
+      if (!r.ok) {
+        setError(r.error ?? "No se pudo abrir el turno");
+        return;
+      }
+      qc.invalidateQueries({ queryKey: ["empleados"] });
+      entrarAlPos({ ...identificado, en_turno: true });
+    } catch {
+      setError("Sin conexión. Intenta de nuevo.");
+    } finally {
+      setAbriendo(false);
+    }
+  }
+
+  function cambiarUsuario() {
+    setIdentificado(null);
+    setFondoTxt("");
+    setError(null);
+  }
+
+  function cancelarCierre() {
+    setCerrando(null);
+    setError(null);
+  }
+
+  if (resumen) {
+    return <ResumenView r={resumen} onListo={() => setResumen(null)} />;
+  }
+
   return (
-    <View style={{ flex: 1, backgroundColor: tema.fondo, padding: 24 }}>
-      {!elegido ? (
-        <>
+    <View
+      style={{ flex: 1, backgroundColor: tema.fondo, padding: 24, gap: 24 }}
+    >
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+        }}
+      >
+        <Pressable
+          onPress={() => supabase.auth.signOut()}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 8,
+            paddingVertical: 10,
+            paddingHorizontal: 16,
+            borderRadius: 12,
+            backgroundColor: tema.superficie,
+          }}
+        >
+          <IconLogout size={16} color={tema.textoSec} />
+          <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+            Cerrar sesión
+          </Text>
+        </Pressable>
+        <Reloj />
+      </View>
+
+      <View style={{ flex: 1, flexDirection: "row", gap: 40 }}>
+        <View style={{ width: 340, alignItems: "center", gap: 28 }}>
           <Text
             style={{
               color: tema.texto,
-              fontSize: 22,
-              fontWeight: "500",
-              marginBottom: 16,
+              fontSize: 26,
+              fontWeight: "600",
+              textAlign: "center",
             }}
           >
-            ¿Quién está en caja?
+            {cerrando ? "Cerrar turno" : (nombreNegocio.data ?? " ")}
           </Text>
-          {lista.isLoading && <ActivityIndicator color={tema.texto} />}
-          <ScrollView
-            contentContainerStyle={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 12,
-            }}
-          >
-            {(lista.data ?? []).map((e) => {
-              const color = ROL_COLOR[e.rol];
-              return (
-                <Pressable
-                  key={e.id}
-                  onPress={() => {
-                    setError(null);
-                    setElegido(e);
-                  }}
-                  style={{
-                    width: 180,
-                    padding: 16,
-                    gap: 8,
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: tema.borde,
-                    borderLeftWidth: 4,
-                    borderLeftColor: color,
-                    backgroundColor: tema.superficie,
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: tema.texto,
-                      fontSize: 16,
-                      fontWeight: "500",
-                    }}
-                  >
-                    {e.nombre}
-                  </Text>
-                  <Text style={{ color, fontSize: 13 }}>
-                    {ROL_TEXTO[e.rol]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
 
-          <Pressable
-            onPress={() => supabase.auth.signOut()}
-            style={{
-              marginTop: "auto",
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              padding: 12,
-            }}
-          >
-            <IconLogout size={16} color={tema.textoSec} />
-            <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-              Cerrar sesión del dispositivo
+          {cerrando && (
+            <Text style={{ color: tema.textoSec, fontSize: 16 }}>
+              {cerrando.nombre}
             </Text>
-          </Pressable>
-        </>
-      ) : (
+          )}
+
+          <PinPad
+            key={cerrando?.id ?? "entrada"}
+            onCompletar={manejarPin}
+            error={identificado ? null : error}
+          />
+
+          {verificando && <ActivityIndicator color={tema.texto} />}
+
+          {cerrando && (
+            <Pressable onPress={cancelarCierre} style={{ padding: 8 }}>
+              <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                Cancelar
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
         <View
           style={{
             flex: 1,
             alignItems: "center",
-            gap: 24,
             justifyContent: "center",
+            gap: 20,
           }}
         >
-          <Pressable
-            onPress={() => {
-              setElegido(null);
-              setError(null);
-            }}
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 0,
-              flexDirection: "row",
-              gap: 6,
-              padding: 8,
-            }}
-          >
-            <IconArrowLeft size={18} color={tema.textoSec} />
-            <Text style={{ color: tema.textoSec }}>Volver</Text>
-          </Pressable>
+          {identificado ? (
+            <>
+              <TarjetaEmpleado
+                nombre={identificado.nombre}
+                rol={identificado.rol}
+                enTurno={false}
+              />
 
-          <Text style={{ color: tema.texto, fontSize: 20, fontWeight: "500" }}>
-            PIN de {elegido.nombre}
-          </Text>
+              {identificado.rol !== "cocinero" && (
+                <TextInput
+                  keyboardType="decimal-pad"
+                  placeholder="Fondo inicial en caja (opcional)"
+                  placeholderTextColor={tema.textoMuted}
+                  value={fondoTxt}
+                  onChangeText={setFondoTxt}
+                  style={{
+                    width: 360,
+                    padding: 14,
+                    borderRadius: 12,
+                    fontSize: 16,
+                    color: tema.texto,
+                    backgroundColor: tema.superficie,
+                  }}
+                />
+              )}
 
-          {verificando ? (
-            <ActivityIndicator color={tema.texto} />
+              <Boton
+                texto="Abrir turno y entrar"
+                color={tema.acento}
+                onPress={abrirTurno}
+                disabled={abriendo}
+              >
+                {abriendo ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <IconLogin size={18} color="#fff" />
+                )}
+              </Boton>
+
+              {error && (
+                <Text style={{ color: tema.peligro, fontSize: 14 }}>
+                  {error}
+                </Text>
+              )}
+
+              <Pressable onPress={cambiarUsuario} style={{ padding: 8 }}>
+                <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                  Cambiar de usuario
+                </Text>
+              </Pressable>
+            </>
           ) : (
-            <PinPad onCompletar={validar} error={error} />
+            <View style={{ width: 360, gap: 14 }}>
+              <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                {cerrando
+                  ? "Toca tu nombre para cerrar turno"
+                  : "En turno ahora"}
+              </Text>
+
+              {lista.isLoading && <ActivityIndicator color={tema.texto} />}
+
+              {!lista.isLoading && enTurno.length === 0 && (
+                <Text style={{ color: tema.textoMuted, fontSize: 15 }}>
+                  Nadie está en turno. Ingresa tu PIN para abrir turno.
+                </Text>
+              )}
+
+              {enTurno.map((e) => (
+                <Pressable
+                  key={e.id}
+                  onPress={() => {
+                    setError(null);
+                    setCerrando({ id: e.id, nombre: e.nombre, rol: e.rol });
+                  }}
+                >
+                  <TarjetaEmpleado nombre={e.nombre} rol={e.rol} enTurno />
+                </Pressable>
+              ))}
+            </View>
           )}
         </View>
-      )}
+      </View>
     </View>
   );
 }

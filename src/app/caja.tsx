@@ -1,27 +1,26 @@
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
-    fetchResumenTurno,
-    fetchTurnoActivo,
-    movimientoCaja,
-    registrarTurno,
+  fetchResumenTurno,
+  fetchTurnoActivo,
+  movimientoCaja,
+  registrarTurno,
 } from "@/features/empleados/api";
 import { useEmpleado } from "@/features/empleados/sesion";
 import { tema } from "@/theme/tema";
 import {
-    IconArrowLeft,
-    IconLogin,
-    IconLogout,
+  IconArrowLeft,
+  IconLogin
 } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 const money = (n: number) => `$${n.toFixed(2)}`;
@@ -98,6 +97,7 @@ export default function Caja() {
       alExito?.();
       qc.invalidateQueries({ queryKey: ["turno"] });
       qc.invalidateQueries({ queryKey: ["resumen"] });
+      qc.invalidateQueries({ queryKey: ["empleados"] });
     } catch {
       setError("Sin conexión. Intenta de nuevo.");
     } finally {
@@ -116,11 +116,6 @@ export default function Caja() {
           Number(fondoTxt) || 0,
         ),
       () => setFondoTxt(""),
-    );
-
-  const cerrarTurno = () =>
-    ejecutar(() =>
-      registrarTurno(negocioId!, empleado.id, empleado.pin, "salir"),
     );
 
   const registrar = () =>
@@ -341,16 +336,9 @@ export default function Caja() {
             </View>
           )}
 
-          <Pressable
-            onPress={cerrarTurno}
-            disabled={busy}
-            style={[btn(false), { padding: 14 }]}
-          >
-            <IconLogout size={18} color={tema.texto} />
-            <Text style={{ color: tema.texto, fontSize: 15 }}>
-              Salir del turno
-            </Text>
-          </Pressable>
+          <Text style={{ color: tema.textoMuted, fontSize: 13 }}>
+            Para cerrar tu turno, selecciona tu nombre en la pantalla de acceso.
+          </Text>
         </>
       )}
 

@@ -1,7 +1,12 @@
 import { supabase } from "@/lib/supabase";
 import type { Rol } from "./sesion";
 
-export type EmpleadoPublico = { id: string; nombre: string; rol: Rol };
+export type EmpleadoPublico = {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  en_turno: boolean;
+};
 
 export type TurnoActivo = {
   id: string;
@@ -28,6 +33,29 @@ export type ResumenTurno = {
 
 type RespuestaPin = { ok: boolean; error?: string };
 
+export type ResumenCierre = {
+  ok: boolean;
+  error?: string;
+  nombre?: string;
+  rol?: Rol;
+  ventas?: number;
+  total_vendido?: number;
+  efectivo?: number;
+  tarjeta?: number;
+  transferencia?: number;
+  propinas?: number;
+  minutos?: number;
+};
+
+export type Identificado = {
+  ok: boolean;
+  error?: string;
+  empleado_id?: string;
+  nombre?: string;
+  rol?: Rol;
+  en_turno?: boolean;
+};
+
 async function rpc(fn: string, params: Record<string, unknown>) {
   const { data, error } = await supabase.rpc(fn, params);
   if (error) throw error;
@@ -37,7 +65,7 @@ async function rpc(fn: string, params: Record<string, unknown>) {
 export async function fetchEmpleados(negocioId: string) {
   const { data, error } = await supabase
     .from("empleados_publicos")
-    .select("id, nombre, rol")
+    .select("id, nombre, rol, en_turno")
     .eq("negocio_id", negocioId)
     .order("nombre");
   if (error) throw error;
@@ -146,4 +174,29 @@ export async function fetchResumenTurno(
     enCaja: turno.fondo_inicial + efectivo - retiros - gastos,
     movimientos,
   };
+}
+
+export async function identificarPin(
+  negocioId: string,
+  pin: string,
+): Promise<Identificado> {
+  const { data, error } = await supabase.rpc("identificar_pin", {
+    p_negocio: negocioId,
+    p_pin: pin,
+  });
+  if (error) throw error;
+  return data as Identificado;
+}
+export async function cerrarTurnoPin(
+  negocioId: string,
+  empleadoId: string,
+  pin: string,
+): Promise<ResumenCierre> {
+  const { data, error } = await supabase.rpc("cerrar_turno_pin", {
+    p_negocio: negocioId,
+    p_empleado: empleadoId,
+    p_pin: pin,
+  });
+  if (error) throw error;
+  return data as ResumenCierre;
 }

@@ -203,15 +203,22 @@ export default function Venta() {
   async function cobrar(
     metodo: "efectivo" | "tarjeta" | "transferencia",
     recibido: number | null,
+    propina: number,
   ) {
-    if (!pedido || !pedido.lineas.length || !negocioId) return;
+    if (!pedido || !pedido.lineas.length || !negocioId || !empleado) return;
     setCobrando(true);
     setError(null);
     try {
       clearTimeout(timers.current[pedido.clave]);
-      const res = await cobrarPedido(negocioId, pedido, metodo, recibido);
+      const res = await cobrarPedido(
+        negocioId,
+        pedido,
+        metodo,
+        recibido,
+        { id: empleado.id, pin: empleado.pin },
+        propina,
+      );
 
-      // Cerramos en memoria antes de pedir el ticket, para evitar doble cobro
       carrito.cerrar(pedido.clave);
       setPendiente(null);
       setCobroAbierto(false);
@@ -229,7 +236,6 @@ export default function Venta() {
       setCobrando(false);
     }
   }
-
   return (
     <View
       style={{

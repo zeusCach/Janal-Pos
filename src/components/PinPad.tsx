@@ -26,16 +26,16 @@ export function PinPad({ onCompletar, error }: Props) {
   }
 
   return (
-    <View style={{ gap: 20, alignItems: "center" }}>
-      <View style={{ flexDirection: "row", gap: 14 }}>
+    <View style={{ gap: 24, alignItems: "center" }}>
+      <View style={{ flexDirection: "row", gap: 16 }}>
         {[0, 1, 2, 3].map((i) => (
           <View
             key={i}
             style={{
-              width: 14,
-              height: 14,
-              borderRadius: 7,
-              backgroundColor: i < pin.length ? tema.acento : tema.borde,
+              width: 16,
+              height: 16,
+              borderRadius: 8,
+              backgroundColor: i < pin.length ? tema.acento : tema.superficie2,
             }}
           />
         ))}
@@ -46,30 +46,28 @@ export function PinPad({ onCompletar, error }: Props) {
       )}
 
       <View
-        style={{ flexDirection: "row", flexWrap: "wrap", width: 264, gap: 10 }}
+        style={{ flexDirection: "row", flexWrap: "wrap", width: 292, gap: 14 }}
       >
         {TECLAS.map((t, i) => {
-          if (!t) return <View key={i} style={{ width: 80, height: 64 }} />;
+          if (!t) return <View key={i} style={{ width: 88, height: 88 }} />;
           return (
             <Pressable
               key={i}
               onPress={() => presionar(t)}
               style={{
-                width: 80,
-                height: 64,
-                borderRadius: 10,
-                borderWidth: 1,
-                borderColor: tema.borde,
-                backgroundColor: tema.superficie,
+                width: 88,
+                height: 88,
+                borderRadius: 44,
+                backgroundColor: tema.superficie2,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
               {t === "del" ? (
-                <IconBackspace size={22} color={tema.texto} />
+                <IconBackspace size={24} color={tema.textoSec} />
               ) : (
                 <Text
-                  style={{ color: tema.texto, fontSize: 24, fontWeight: "500" }}
+                  style={{ color: tema.texto, fontSize: 26, fontWeight: "500" }}
                 >
                   {t}
                 </Text>
