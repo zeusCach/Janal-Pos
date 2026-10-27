@@ -2,7 +2,9 @@ import { PinPad } from "@/components/PinPad";
 import { TarjetaEmpleado } from "@/components/TarjetaEmpleado";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
+  abrirCaja,
   cerrarTurnoPin,
+  fetchCaja,
   fetchEmpleados,
   identificarPin,
   registrarTurno,
@@ -240,7 +242,17 @@ export default function Acceso() {
     refetchInterval: 5000,
   });
 
+  // Solo leemos si la caja está abierta. El saldo nunca se muestra en esta pantalla.
+  const caja = useQuery({
+    queryKey: ["caja", negocioId],
+    queryFn: () => fetchCaja(negocioId!),
+    enabled: !!negocioId,
+    refetchInterval: 5000,
+    select: (d) => ({ abierta: d.abierta }),
+  });
+
   const enTurno = (lista.data ?? []).filter((e) => e.en_turno);
+  const cajaAbierta = !!caja.data?.abierta;
 
   function entrarAlPos(p: Identidad) {
     entrar({ id: p.id, nombre: p.nombre, rol: p.rol, pin: p.pin });
@@ -301,22 +313,48 @@ export default function Acceso() {
     return cerrando ? cerrarConPin(pin) : identificar(pin);
   }
 
-  async function abrirTurno() {
+  async function abrirTurnoYEntrar() {
     if (!identificado || !negocioId) return;
+    const esDueno = identificado.rol === "dueno";
+    const abrirLaCaja = esDueno && !cajaAbierta;
+    const fondo = Number(fondoTxt);
+
+    if (
+      abrirLaCaja &&
+      (fondoTxt.trim() === "" || Number.isNaN(fondo) || fondo < 0)
+    ) {
+      setError("Escribe el fondo con el que abres la caja");
+      return;
+    }
+
     setAbriendo(true);
     setError(null);
     try {
-      const r = await registrarTurno(
+      if (abrirLaCaja) {
+        const c = await abrirCaja(
+          negocioId,
+          identificado.id,
+          identificado.pin,
+          fondo,
+        );
+        if (!c.ok) {
+          setError(c.error ?? "No se pudo abrir la caja");
+          return;
+        }
+        qc.invalidateQueries({ queryKey: ["caja"] });
+      }
+
+      const t = await registrarTurno(
         negocioId,
         identificado.id,
         identificado.pin,
         "entrar",
-        Number(fondoTxt) || 0,
       );
-      if (!r.ok) {
-        setError(r.error ?? "No se pudo abrir el turno");
+      if (!t.ok) {
+        setError(t.error ?? "No se pudo abrir el turno");
         return;
       }
+
       qc.invalidateQueries({ queryKey: ["empleados"] });
       entrarAlPos({ ...identificado, en_turno: true });
     } catch {
@@ -340,6 +378,8 @@ export default function Acceso() {
   if (resumen) {
     return <ResumenView r={resumen} onListo={() => setResumen(null)} />;
   }
+
+  const esDueno = identificado?.rol === "dueno";
 
   return (
     <View
@@ -408,14 +448,7 @@ export default function Acceso() {
           )}
         </View>
 
-        <View
-          style={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 20,
-          }}
-        >
+        <View style={{ flex: 1, alignItems: "center", gap: 20 }}>
           {identificado ? (
             <>
               <TarjetaEmpleado
@@ -424,10 +457,10 @@ export default function Acceso() {
                 enTurno={false}
               />
 
-              {identificado.rol !== "cocinero" && (
+              {esDueno && !cajaAbierta && (
                 <TextInput
                   keyboardType="decimal-pad"
-                  placeholder="Fondo inicial en caja (opcional)"
+                  placeholder="Fondo inicial de la caja"
                   placeholderTextColor={tema.textoMuted}
                   value={fondoTxt}
                   onChangeText={setFondoTxt}
@@ -442,10 +475,22 @@ export default function Acceso() {
                 />
               )}
 
+              {!esDueno && !cajaAbierta && (
+                <Text
+                  style={{ color: tema.textoMuted, fontSize: 14, width: 360 }}
+                >
+                  La caja está cerrada. El dueño la abre al iniciar turno.
+                </Text>
+              )}
+
               <Boton
-                texto="Abrir turno y entrar"
+                texto={
+                  esDueno && !cajaAbierta
+                    ? "Abrir caja y entrar"
+                    : "Abrir turno y entrar"
+                }
                 color={tema.acento}
-                onPress={abrirTurno}
+                onPress={abrirTurnoYEntrar}
                 disabled={abriendo}
               >
                 {abriendo ? (

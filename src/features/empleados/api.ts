@@ -8,6 +8,18 @@ export type EmpleadoPublico = {
   en_turno: boolean;
 };
 
+export type CajaResumen = {
+  abierta: boolean;
+  id?: string;
+  fondo?: number;
+  abierta_at?: string;
+  abierta_por?: string | null;
+  ventas_efectivo?: number;
+  retiros?: number;
+  gastos?: number;
+  en_caja?: number;
+};
+
 export type TurnoActivo = {
   id: string;
   entrada_at: string;
@@ -199,4 +211,81 @@ export async function cerrarTurnoPin(
   });
   if (error) throw error;
   return data as ResumenCierre;
+}
+
+export type MovimientoCaja = {
+  id: string;
+  tipo: "retiro" | "gasto";
+  monto: number;
+  concepto: string;
+  created_at: string;
+  quien: string;
+};
+
+export type CierreCaja = {
+  ok: boolean;
+  error?: string;
+  esperado?: number;
+  conteo?: number;
+  diferencia?: number;
+};
+
+export async function fetchCaja(negocioId: string): Promise<CajaResumen> {
+  const { data, error } = await supabase.rpc("caja_resumen", {
+    p_negocio: negocioId,
+  });
+  if (error) throw error;
+  return data as CajaResumen;
+}
+
+export async function abrirCaja(
+  negocioId: string,
+  empleadoId: string,
+  pin: string,
+  fondo: number,
+): Promise<RespuestaPin> {
+  const { data, error } = await supabase.rpc("abrir_caja", {
+    p_negocio: negocioId,
+    p_empleado: empleadoId,
+    p_pin: pin,
+    p_fondo: fondo,
+  });
+  if (error) throw error;
+  return data as RespuestaPin;
+}
+
+export async function cerrarCaja(
+  negocioId: string,
+  empleadoId: string,
+  pin: string,
+  conteo: number,
+): Promise<CierreCaja> {
+  const { data, error } = await supabase.rpc("cerrar_caja", {
+    p_negocio: negocioId,
+    p_empleado: empleadoId,
+    p_pin: pin,
+    p_conteo: conteo,
+  });
+  if (error) throw error;
+  return data as CierreCaja;
+}
+
+export async function fetchMovimientosCaja(
+  cajaId: string,
+): Promise<MovimientoCaja[]> {
+  const { data, error } = await supabase
+    .from("movimientos_caja")
+    .select("id, tipo, monto, concepto, created_at, empleados(nombre)")
+    .eq("caja_id", cajaId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return (data ?? []).map((m: any) => ({
+    id: m.id,
+    tipo: m.tipo,
+    monto: Number(m.monto),
+    concepto: m.concepto,
+    created_at: m.created_at,
+    quien: m.empleados?.nombre ?? "—",
+  }));
 }

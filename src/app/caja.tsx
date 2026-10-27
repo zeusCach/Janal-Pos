@@ -1,52 +1,57 @@
+import { CajaCard } from "@/components/CajaCard";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
-  fetchResumenTurno,
-  fetchTurnoActivo,
+  abrirCaja,
+  cerrarCaja,
+  fetchCaja,
+  fetchMovimientosCaja,
   movimientoCaja,
-  registrarTurno,
+  type CierreCaja,
 } from "@/features/empleados/api";
 import { useEmpleado } from "@/features/empleados/sesion";
 import { tema } from "@/theme/tema";
-import {
-  IconArrowLeft,
-  IconLogin
-} from "@tabler/icons-react-native";
+import { IconArrowLeft } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
-const money = (n: number) => `$${n.toFixed(2)}`;
-
-const btn = (activo = false, color: string = tema.acento) => ({
-  flexDirection: "row" as const,
-  alignItems: "center" as const,
-  justifyContent: "center" as const,
-  gap: 6,
-  paddingVertical: 10,
-  paddingHorizontal: 14,
-  borderRadius: 8,
-  borderWidth: 1,
-  borderColor: activo ? color : tema.borde,
-  backgroundColor: activo ? color : tema.superficie,
-});
+const money = (n: number) => `$${Number(n).toFixed(2)}`;
 
 const campo = {
   borderWidth: 1,
   borderColor: tema.borde,
-  borderRadius: 8,
+  borderRadius: 10,
   padding: 12,
   fontSize: 16,
   color: tema.texto,
   backgroundColor: tema.fondo,
 };
+
+const chip = (activo: boolean) => ({
+  flex: 1,
+  paddingVertical: 10,
+  borderRadius: 10,
+  alignItems: "center" as const,
+  borderWidth: 1,
+  borderColor: activo ? tema.acento : tema.borde,
+  backgroundColor: activo ? tema.acento : tema.superficie2,
+});
+
+function Seccion({ children }: { children: React.ReactNode }) {
+  return (
+    <View
+      style={{
+        gap: 12,
+        padding: 18,
+        borderRadius: 18,
+        backgroundColor: tema.superficie,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
 
 export default function Caja() {
   const router = useRouter();
@@ -57,47 +62,63 @@ export default function Caja() {
   const [tipo, setTipo] = useState<"retiro" | "gasto">("gasto");
   const [monto, setMonto] = useState("");
   const [concepto, setConcepto] = useState("");
+  const [conteoTxt, setConteoTxt] = useState("");
+  const [cierre, setCierre] = useState<CierreCaja | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const negocio = useQuery({ queryKey: ["negocio"], queryFn: fetchNegocioId });
   const negocioId = negocio.data ?? null;
 
-  const turno = useQuery({
-    queryKey: ["turno", empleado?.id],
-    queryFn: () => fetchTurnoActivo(empleado!.id),
-    enabled: !!empleado,
+  const caja = useQuery({
+    queryKey: ["caja", negocioId],
+    queryFn: () => fetchCaja(negocioId!),
+    enabled: !!negocioId,
+    refetchInterval: 5000,
   });
 
-  const resumen = useQuery({
-    queryKey: ["resumen", turno.data?.id],
-    queryFn: () => fetchResumenTurno(negocioId!, turno.data!),
-    enabled: !!negocioId && !!turno.data,
-    refetchInterval: 10000,
+  const cajaId = caja.data?.abierta ? caja.data.id! : null;
+
+  const movs = useQuery({
+    queryKey: ["cajaMov", cajaId],
+    queryFn: () => fetchMovimientosCaja(cajaId!),
+    enabled: !!cajaId,
+    refetchInterval: 5000,
   });
 
-  if (!empleado) return null;
+  if (!empleado || !negocioId) return null;
 
-  const tiposPermitidos: ("retiro" | "gasto")[] =
-    empleado.rol === "dueno"
-      ? ["retiro", "gasto"]
-      : empleado.rol === "servicio"
-        ? ["gasto"]
-        : [];
+  const esDueno = empleado.rol === "dueno";
+  const abierta = !!caja.data?.abierta;
+  const tiposPermitidos: ("retiro" | "gasto")[] = esDueno
+    ? ["retiro", "gasto"]
+    : empleado.rol === "servicio"
+      ? ["gasto"]
+      : [];
 
-  async function ejecutar(
-    fn: () => Promise<{ ok: boolean; error?: string }>,
-    alExito?: () => void,
-  ) {
-    setBusy(true);
+  function limpiarMensajes() {
     setError(null);
+    setAviso(null);
+  }
+
+  async function run(
+    fn: () => Promise<{ ok: boolean; error?: string }>,
+    okMsg: string,
+    alOk?: () => void,
+  ) {
+    limpiarMensajes();
+    setBusy(true);
     try {
       const r = await fn();
-      if (!r.ok) return setError(r.error ?? "No se pudo completar");
-      alExito?.();
-      qc.invalidateQueries({ queryKey: ["turno"] });
-      qc.invalidateQueries({ queryKey: ["resumen"] });
-      qc.invalidateQueries({ queryKey: ["empleados"] });
+      if (!r.ok) {
+        setError(r.error ?? "No se pudo completar");
+        return;
+      }
+      alOk?.();
+      setAviso(okMsg);
+      qc.invalidateQueries({ queryKey: ["caja"] });
+      qc.invalidateQueries({ queryKey: ["cajaMov"] });
     } catch {
       setError("Sin conexión. Intenta de nuevo.");
     } finally {
@@ -105,279 +126,300 @@ export default function Caja() {
     }
   }
 
-  const abrirTurno = () =>
-    ejecutar(
+  function abrir() {
+    if (!fondoTxt.trim()) return setError("Escribe el fondo inicial");
+    run(
       () =>
-        registrarTurno(
-          negocioId!,
-          empleado.id,
-          empleado.pin,
-          "entrar",
-          Number(fondoTxt) || 0,
-        ),
+        abrirCaja(negocioId!, empleado!.id, empleado!.pin, Number(fondoTxt)),
+      "Caja abierta",
       () => setFondoTxt(""),
     );
+  }
 
-  const registrar = () =>
-    ejecutar(
+  function registrar() {
+    if (!monto || Number(monto) <= 0)
+      return setError("Escribe un monto mayor a cero");
+    run(
       () =>
         movimientoCaja(
           negocioId!,
-          empleado.id,
-          empleado.pin,
+          empleado!.id,
+          empleado!.pin,
           tipo,
           Number(monto),
           concepto,
         ),
+      "Movimiento registrado",
       () => {
         setMonto("");
         setConcepto("");
       },
     );
+  }
+
+  async function cerrar() {
+    if (!conteoTxt.trim())
+      return setError("Cuenta el efectivo para cerrar la caja");
+    limpiarMensajes();
+    setBusy(true);
+    try {
+      const r = await cerrarCaja(
+        negocioId!,
+        empleado!.id,
+        empleado!.pin,
+        Number(conteoTxt),
+      );
+      if (!r.ok) {
+        setError(r.error ?? "No se pudo cerrar la caja");
+        return;
+      }
+      setCierre(r);
+      setConteoTxt("");
+      qc.invalidateQueries({ queryKey: ["caja"] });
+    } catch {
+      setError("Sin conexión. Intenta de nuevo.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const dif = cierre?.diferencia ?? 0;
+  const difColor = dif === 0 ? tema.texto : dif > 0 ? "#3FB27F" : tema.peligro;
 
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: tema.fondo }}
-      contentContainerStyle={{ padding: 24, gap: 16 }}
+      contentContainerStyle={{ padding: 24, gap: 16, alignItems: "center" }}
     >
-      <Pressable
-        onPress={() => router.back()}
-        style={{ flexDirection: "row", gap: 6, alignItems: "center" }}
-      >
-        <IconArrowLeft size={18} color={tema.textoSec} />
-        <Text style={{ color: tema.textoSec }}>Volver a venta</Text>
-      </Pressable>
-
-      <Text style={{ color: tema.texto, fontSize: 22, fontWeight: "500" }}>
-        Caja · {empleado.nombre}
-      </Text>
-
-      {turno.isLoading && <ActivityIndicator color={tema.texto} />}
-
-      {/* TURNO */}
-      {!turno.isLoading && !turno.data && (
-        <View
+      <View style={{ width: 360 }}>
+        <Pressable
+          onPress={() => router.back()}
           style={{
-            gap: 10,
-            padding: 16,
-            borderRadius: 12,
-            borderWidth: 1,
-            borderColor: tema.borde,
-            backgroundColor: tema.superficie,
+            flexDirection: "row",
+            gap: 6,
+            alignItems: "center",
+            padding: 6,
           }}
         >
-          <Text style={{ color: tema.texto, fontSize: 16 }}>
-            No tienes turno abierto
-          </Text>
-          {empleado.rol !== "cocinero" && (
-            <TextInput
-              keyboardType="decimal-pad"
-              placeholder="Fondo inicial en caja (opcional)"
-              placeholderTextColor={tema.textoMuted}
-              value={fondoTxt}
-              onChangeText={setFondoTxt}
-              style={campo}
-            />
-          )}
-          <Pressable
-            onPress={abrirTurno}
-            disabled={busy}
-            style={[btn(true, "#3B8F7A"), { padding: 14 }]}
-          >
-            {busy ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <IconLogin size={18} color="#fff" />
-                <Text style={{ color: "#fff", fontSize: 16 }}>
-                  Entrar a turno
-                </Text>
-              </>
-            )}
-          </Pressable>
-        </View>
-      )}
+          <IconArrowLeft size={18} color={tema.textoSec} />
+          <Text style={{ color: tema.textoSec }}>Volver a venta</Text>
+        </Pressable>
+      </View>
 
-      {turno.data && (
-        <>
-          <View
-            style={{
-              gap: 8,
-              padding: 16,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: tema.borde,
-              backgroundColor: tema.superficie,
-            }}
-          >
-            <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-              Turno abierto desde{" "}
-              {new Date(turno.data.entrada_at).toLocaleTimeString("es-MX", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </Text>
-
-            {resumen.data && (
-              <>
-                <Fila
-                  etiqueta="Fondo inicial"
-                  valor={money(resumen.data.fondo)}
-                />
-                <Fila
-                  etiqueta="Ventas en efectivo"
-                  valor={money(resumen.data.efectivo)}
-                />
-                <Fila
-                  etiqueta="Retiros"
-                  valor={`-${money(resumen.data.retiros)}`}
-                />
-                <Fila
-                  etiqueta="Gastos"
-                  valor={`-${money(resumen.data.gastos)}`}
-                />
-                <View
-                  style={{
-                    borderTopWidth: 1,
-                    borderColor: tema.borde,
-                    paddingTop: 8,
-                  }}
-                >
-                  <Fila
-                    etiqueta="En caja"
-                    valor={money(resumen.data.enCaja)}
-                    grande
-                  />
-                </View>
-              </>
-            )}
-          </View>
-
-          {tiposPermitidos.length > 0 && (
-            <View
-              style={{
-                gap: 10,
-                padding: 16,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: tema.borde,
-                backgroundColor: tema.superficie,
-              }}
-            >
-              <Text
-                style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}
-              >
-                Registrar movimiento
-              </Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                {tiposPermitidos.map((t) => (
-                  <Pressable
-                    key={t}
-                    onPress={() => setTipo(t)}
-                    style={[btn(tipo === t), { flex: 1 }]}
-                  >
-                    <Text style={{ color: tema.texto }}>
-                      {t === "retiro" ? "Retiro" : "Gasto"}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-              <TextInput
-                keyboardType="decimal-pad"
-                placeholder="Monto"
-                placeholderTextColor={tema.textoMuted}
-                value={monto}
-                onChangeText={setMonto}
-                style={campo}
-              />
-              <TextInput
-                placeholder="Concepto (ej. hielo, gas, pago a proveedor)"
-                placeholderTextColor={tema.textoMuted}
-                value={concepto}
-                onChangeText={setConcepto}
-                style={campo}
-              />
-              <Pressable
-                onPress={registrar}
-                disabled={busy}
-                style={[btn(true), { padding: 14 }]}
-              >
-                {busy ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Text style={{ color: "#fff", fontSize: 15 }}>Registrar</Text>
-                )}
-              </Pressable>
-            </View>
-          )}
-
-          {resumen.data && resumen.data.movimientos.length > 0 && (
-            <View style={{ gap: 8 }}>
-              <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-                Movimientos de este turno
-              </Text>
-              {resumen.data.movimientos.map((m) => (
-                <View
-                  key={m.id}
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    padding: 10,
-                    borderRadius: 8,
-                    backgroundColor: tema.superficie2,
-                  }}
-                >
-                  <Text style={{ color: tema.texto }}>
-                    {m.tipo === "retiro" ? "Retiro" : "Gasto"} · {m.concepto}
-                  </Text>
-                  <Text style={{ color: tema.texto }}>{money(m.monto)}</Text>
-                </View>
-              ))}
-            </View>
-          )}
-
-          <Text style={{ color: tema.textoMuted, fontSize: 13 }}>
-            Para cerrar tu turno, selecciona tu nombre en la pantalla de acceso.
-          </Text>
-        </>
-      )}
-
-      {error && (
-        <Text style={{ color: tema.peligro, fontSize: 14 }}>{error}</Text>
-      )}
-    </ScrollView>
-  );
-}
-
-function Fila({
-  etiqueta,
-  valor,
-  grande,
-}: {
-  etiqueta: string;
-  valor: string;
-  grande?: boolean;
-}) {
-  return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-      <Text
-        style={{
-          color: grande ? tema.texto : tema.textoSec,
-          fontSize: grande ? 17 : 14,
-          fontWeight: grande ? "500" : "400",
-        }}
-      >
-        {etiqueta}
-      </Text>
       <Text
         style={{
           color: tema.texto,
-          fontSize: grande ? 17 : 14,
-          fontWeight: grande ? "500" : "400",
+          fontSize: 22,
+          fontWeight: "600",
+          width: 360,
         }}
       >
-        {valor}
+        Caja
       </Text>
-    </View>
+
+      <CajaCard caja={caja.data} />
+
+      {aviso && (
+        <Text style={{ color: "#3FB27F", fontSize: 14, width: 360 }}>
+          {aviso}
+        </Text>
+      )}
+      {error && (
+        <Text style={{ color: tema.peligro, fontSize: 14, width: 360 }}>
+          {error}
+        </Text>
+      )}
+
+      {!abierta && esDueno && (
+        <Seccion>
+          <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}>
+            Abrir caja
+          </Text>
+          <TextInput
+            keyboardType="decimal-pad"
+            placeholder="Fondo inicial"
+            placeholderTextColor={tema.textoMuted}
+            value={fondoTxt}
+            onChangeText={setFondoTxt}
+            style={campo}
+          />
+          <Pressable
+            onPress={abrir}
+            disabled={busy}
+            style={{
+              padding: 14,
+              borderRadius: 12,
+              alignItems: "center",
+              backgroundColor: tema.acento,
+            }}
+          >
+            <Text style={{ color: "#fff", fontSize: 15, fontWeight: "500" }}>
+              Abrir caja
+            </Text>
+          </Pressable>
+        </Seccion>
+      )}
+
+      {!abierta && !esDueno && (
+        <Text style={{ color: tema.textoMuted, fontSize: 15, width: 360 }}>
+          La caja está cerrada. El dueño la abre al iniciar turno.
+        </Text>
+      )}
+
+      {abierta && tiposPermitidos.length > 0 && (
+        <Seccion>
+          <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}>
+            Registrar movimiento
+          </Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {tiposPermitidos.map((t) => (
+              <Pressable
+                key={t}
+                onPress={() => setTipo(t)}
+                style={chip(tipo === t)}
+              >
+                <Text style={{ color: tipo === t ? "#fff" : tema.texto }}>
+                  {t === "retiro" ? "Retiro" : "Gasto"}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            keyboardType="decimal-pad"
+            placeholder="Monto"
+            placeholderTextColor={tema.textoMuted}
+            value={monto}
+            onChangeText={setMonto}
+            style={campo}
+          />
+          <TextInput
+            placeholder="Concepto (ej. hielo, gas, proveedor)"
+            placeholderTextColor={tema.textoMuted}
+            value={concepto}
+            onChangeText={setConcepto}
+            style={campo}
+          />
+          <Pressable
+            onPress={registrar}
+            disabled={busy}
+            style={{
+              padding: 14,
+              borderRadius: 12,
+              alignItems: "center",
+              backgroundColor: tema.acento,
+            }}
+          >
+            <Text style={{ color: "#fff", fontSize: 15, fontWeight: "500" }}>
+              Registrar
+            </Text>
+          </Pressable>
+        </Seccion>
+      )}
+
+      {abierta && (
+        <View style={{ width: 360, gap: 8 }}>
+          <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+            Movimientos de la caja
+          </Text>
+          {movs.data?.length === 0 && (
+            <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
+              Sin movimientos todavía
+            </Text>
+          )}
+          {movs.data?.map((m) => (
+            <View
+              key={m.id}
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: 12,
+                borderRadius: 12,
+                backgroundColor: tema.superficie2,
+              }}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ color: tema.texto, fontSize: 14 }}>
+                  {m.concepto}
+                </Text>
+                <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+                  {m.tipo === "retiro" ? "Retiro" : "Gasto"} · {m.quien}
+                </Text>
+              </View>
+              <Text style={{ color: tema.texto, fontSize: 15 }}>
+                -{money(m.monto)}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {abierta && esDueno && (
+        <Seccion>
+          <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}>
+            Cerrar caja
+          </Text>
+          <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+            Cuenta el efectivo y escribe el monto. El sistema calcula la
+            diferencia.
+          </Text>
+          <TextInput
+            keyboardType="decimal-pad"
+            placeholder="Efectivo contado"
+            placeholderTextColor={tema.textoMuted}
+            value={conteoTxt}
+            onChangeText={setConteoTxt}
+            style={campo}
+          />
+          <Pressable
+            onPress={cerrar}
+            disabled={busy}
+            style={{
+              padding: 14,
+              borderRadius: 12,
+              alignItems: "center",
+              backgroundColor: tema.peligro,
+            }}
+          >
+            <Text style={{ color: "#fff", fontSize: 15, fontWeight: "500" }}>
+              Cerrar caja
+            </Text>
+          </Pressable>
+        </Seccion>
+      )}
+
+      {cierre?.ok && (
+        <Seccion>
+          <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "500" }}>
+            Último cierre
+          </Text>
+          <View
+            style={{ flexDirection: "row", justifyContent: "space-between" }}
+          >
+            <Text style={{ color: tema.textoSec }}>Esperado</Text>
+            <Text style={{ color: tema.texto }}>
+              {money(cierre.esperado ?? 0)}
+            </Text>
+          </View>
+          <View
+            style={{ flexDirection: "row", justifyContent: "space-between" }}
+          >
+            <Text style={{ color: tema.textoSec }}>Contado</Text>
+            <Text style={{ color: tema.texto }}>
+              {money(cierre.conteo ?? 0)}
+            </Text>
+          </View>
+          <View
+            style={{ flexDirection: "row", justifyContent: "space-between" }}
+          >
+            <Text style={{ color: tema.textoSec }}>Diferencia</Text>
+            <Text style={{ color: difColor, fontWeight: "600" }}>
+              {dif > 0 ? "+" : ""}
+              {money(dif)}
+            </Text>
+          </View>
+        </Seccion>
+      )}
+    </ScrollView>
   );
 }
