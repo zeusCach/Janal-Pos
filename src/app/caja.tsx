@@ -1,4 +1,5 @@
 import { CajaCard } from "@/components/CajaCard";
+import { ReporteDia } from "@/components/ReporteDia";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
   abrirCaja,
@@ -23,6 +24,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+
+type Pestana = "caja" | "reporte";
 
 const money = (n: number) =>
   `${n < 0 ? "-" : ""}$${Math.abs(Number(n)).toFixed(2)}`;
@@ -59,6 +62,39 @@ function Seccion({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
+    </View>
+  );
+}
+
+function Pestanas({
+  valor,
+  onChange,
+}: {
+  valor: Pestana;
+  onChange: (v: Pestana) => void;
+}) {
+  const opciones: { id: Pestana; texto: string }[] = [
+    { id: "caja", texto: "Caja" },
+    { id: "reporte", texto: "Reporte del día" },
+  ];
+  return (
+    <View style={{ flexDirection: "row", gap: 8, width: 360 }}>
+      {opciones.map((o) => (
+        <Pressable
+          key={o.id}
+          onPress={() => onChange(o.id)}
+          style={chip(valor === o.id)}
+        >
+          <Text
+            style={{
+              color: valor === o.id ? "#fff" : tema.texto,
+              fontSize: 14,
+            }}
+          >
+            {o.texto}
+          </Text>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -111,6 +147,7 @@ export default function Caja() {
   const qc = useQueryClient();
   const empleado = useEmpleado((s) => s.empleado);
 
+  const [pestana, setPestana] = useState<Pestana>("caja");
   const [fondoTxt, setFondoTxt] = useState("");
   const [tipo, setTipo] = useState<"retiro" | "gasto">("gasto");
   const [monto, setMonto] = useState("");
@@ -243,11 +280,8 @@ export default function Caja() {
     }
   }
 
-  return (
-    <ScrollView
-      style={{ flex: 1, backgroundColor: tema.fondo }}
-      contentContainerStyle={{ padding: 24, gap: 16, alignItems: "center" }}
-    >
+  const cabecera = (
+    <>
       <View style={{ width: 360 }}>
         <Pressable
           onPress={() => router.back()}
@@ -273,6 +307,32 @@ export default function Caja() {
       >
         Caja
       </Text>
+
+      {esDueno && <Pestanas valor={pestana} onChange={setPestana} />}
+    </>
+  );
+
+  if (esDueno && pestana === "reporte") {
+    return (
+      <ScrollView
+        style={{ flex: 1, backgroundColor: tema.fondo }}
+        contentContainerStyle={{ padding: 24, gap: 16, alignItems: "center" }}
+      >
+        {cabecera}
+        <ReporteDia
+          negocioId={negocioId}
+          empleado={{ id: empleado.id, pin: empleado.pin }}
+        />
+      </ScrollView>
+    );
+  }
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: tema.fondo }}
+      contentContainerStyle={{ padding: 24, gap: 16, alignItems: "center" }}
+    >
+      {cabecera}
 
       <CajaCard caja={caja.data} />
 
@@ -378,6 +438,7 @@ export default function Caja() {
           <Text style={{ color: tema.textoSec, fontSize: 13 }}>
             Movimientos de la caja
           </Text>
+          {movs.isLoading && <ActivityIndicator color={tema.texto} />}
           {movs.data?.length === 0 && (
             <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
               Sin movimientos todavía
