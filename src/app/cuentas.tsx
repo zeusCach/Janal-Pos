@@ -1,11 +1,17 @@
+import { ModalCobro } from "@/components/ModalCobro";
+import { ModalTicket } from "@/components/ModalTicket";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
   cancelarCuenta,
+  cobrarPedido,
   fetchCuentas,
+  fetchTicket,
   type Cuenta,
   type CuentaItem,
+  type Ticket,
 } from "@/features/pedidos/api";
+import type { Pedido } from "@/features/pedidos/carrito";
 import { tema } from "@/theme/tema";
 import { IconArrowLeft, IconCash } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -41,6 +47,30 @@ const hora = (iso: string | null) =>
 const titulo = (c: Cuenta) =>
   c.tipo === "mesa" ? `Mesa ${c.mesaNumero}` : "Para llevar";
 
+// Convierte la cuenta en el Pedido que espera cobrarPedido
+function aPedido(c: Cuenta): Pedido {
+  return {
+    clave: c.tipo === "mesa" ? `mesa-${c.mesaId}` : "llevar",
+    pedidoId: c.id,
+    tipo: c.tipo,
+    mesaId: c.mesaId,
+    mesaNumero: c.mesaNumero,
+    lineas: c.items.map((i, idx) => ({
+      key: `${c.id}-${idx}`,
+      productoId: i.productoId,
+      nombre: i.nombre,
+      color: "c-gray",
+      icono: null,
+      precioUnitario: i.precio,
+      cantidad: i.cantidad,
+      carneId: i.carneId,
+      comentario: i.comentario ?? "",
+      enviada: i.enviada,
+      comandaNumero: i.comanda,
+    })),
+  };
+}
+
 export default function Cuentas() {
   const router = useRouter();
   const qc = useQueryClient();
@@ -50,6 +80,9 @@ export default function Cuentas() {
   const [seleccionadaId, setSeleccionadaId] = useState<string | null>(null);
   const [motivo, setMotivo] = useState("");
   const [cancelando, setCancelando] = useState(false);
+  const [cobroAbierto, setCobroAbierto] = useState(false);
+  const [cobrando, setCobrando] = useState(false);
+  const [ticket, setTicket] = useState<Ticket | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [desde] = useState(() => {
     const d = new Date();
@@ -100,6 +133,7 @@ export default function Cuentas() {
   );
 
   const puedeCancelar = !!empleado && empleado.rol !== "cocinero";
+  const puedeCobrar = !!empleado && empleado.rol !== "cocinero";
 
   function seleccionar(c: Cuenta) {
     setSeleccionadaId(c.id);
@@ -121,6 +155,40 @@ export default function Cuentas() {
         mesaNumero: String(c.mesaNumero ?? ""),
       },
     });
+  }
+
+  async function cobrar(
+    metodo: "efectivo" | "tarjeta" | "transferencia",
+    recibido: number | null,
+    propina: number,
+  ) {
+    if (!seleccionada || !negocioId || !empleado) return;
+    setCobrando(true);
+    setErr(null);
+    try {
+      const res = await cobrarPedido(
+        negocioId,
+        aPedido(seleccionada),
+        metodo,
+        recibido,
+        { id: empleado.id, pin: empleado.pin },
+        propina,
+      );
+      setCobroAbierto(false);
+      setSeleccionadaId(null);
+      qc.invalidateQueries({ queryKey: ["cuentas"] });
+      qc.invalidateQueries({ queryKey: ["abiertos"] });
+      qc.invalidateQueries({ queryKey: ["mesas"] });
+      try {
+        setTicket(await fetchTicket(res.pedido_id));
+      } catch {
+        setErr("Cobro guardado, pero no se pudo cargar el ticket.");
+      }
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "No se pudo cobrar");
+    } finally {
+      setCobrando(false);
+    }
   }
 
   async function confirmarCancelar() {
@@ -179,11 +247,7 @@ export default function Cuentas() {
       <View style={{ flex: 1, flexDirection: "row" }}>
         {/* IZQUIERDA: secciones y lista */}
         <View
-          style={{
-            width: 380,
-            borderRightWidth: 1,
-            borderColor: tema.borde,
-          }}
+          style={{ width: 380, borderRightWidth: 1, borderColor: tema.borde }}
         >
           <View
             style={{
@@ -319,8 +383,11 @@ export default function Cuentas() {
           ) : (
             <Detalle
               c={seleccionada}
+              puedeCobrar={puedeCobrar}
               puedeCancelar={puedeCancelar}
+              cobrando={cobrando}
               cancelando={cancelando}
+              onCobrar={() => setCobroAbierto(true)}
               onAbrir={() => abrirEnVenta(seleccionada)}
               onIniciarCancelar={() => setCancelando(true)}
               onVolverCancelar={() => {
@@ -336,6 +403,21 @@ export default function Cuentas() {
           )}
         </View>
       </View>
+
+      {seleccionada && (
+        <ModalCobro
+          visible={cobroAbierto}
+          total={seleccionada.total}
+          cobrando={cobrando}
+          error={err}
+          onCobrar={cobrar}
+          onClose={() => {
+            setCobroAbierto(false);
+            setErr(null);
+          }}
+        />
+      )}
+      <ModalTicket ticket={ticket} onClose={() => setTicket(null)} />
     </View>
   );
 }
@@ -442,8 +524,11 @@ function Fila({
 
 function Detalle({
   c,
+  puedeCobrar,
   puedeCancelar,
+  cobrando,
   cancelando,
+  onCobrar,
   onAbrir,
   onIniciarCancelar,
   onVolverCancelar,
@@ -453,8 +538,11 @@ function Detalle({
   err,
 }: {
   c: Cuenta;
+  puedeCobrar: boolean;
   puedeCancelar: boolean;
+  cobrando: boolean;
   cancelando: boolean;
+  onCobrar: () => void;
   onAbrir: () => void;
   onIniciarCancelar: () => void;
   onVolverCancelar: () => void;
@@ -476,7 +564,6 @@ function Detalle({
   return (
     <Animated.View entering={FadeIn.duration(160)} style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 24, gap: 20 }}>
-        {/* Encabezado */}
         <View style={{ gap: 6 }}>
           <View
             style={{
@@ -516,7 +603,6 @@ function Detalle({
           )}
         </View>
 
-        {/* Productos enviados, agrupados por comanda */}
         {[...porComanda.entries()].map(([num, items]) => (
           <Bloque key={num} titulo={`Comanda #${num}`} color="#D85A30">
             {items.map((i, idx) => (
@@ -539,26 +625,49 @@ function Detalle({
           </Text>
         )}
 
-        {/* Acciones: solo cuentas abiertas */}
         {abierta && (
           <View style={{ gap: 12 }}>
+            {puedeCobrar && (
+              <Pressable
+                onPress={onCobrar}
+                disabled={c.items.length === 0 || cobrando}
+                style={({ pressed }) => ({
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 8,
+                  paddingVertical: 15,
+                  borderRadius: 14,
+                  backgroundColor: tema.acento,
+                  opacity: c.items.length === 0 ? 0.4 : pressed ? 0.9 : 1,
+                  transform: [{ scale: pressed ? 0.985 : 1 }],
+                })}
+              >
+                {cobrando ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <>
+                    <IconCash size={18} color="#fff" />
+                    <Text
+                      style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}
+                    >
+                      Cobrar {money(c.total)}
+                    </Text>
+                  </>
+                )}
+              </Pressable>
+            )}
+
             <Pressable
               onPress={onAbrir}
               style={({ pressed }) => ({
-                flexDirection: "row",
                 alignItems: "center",
-                justifyContent: "center",
-                gap: 8,
-                paddingVertical: 15,
-                borderRadius: 14,
-                backgroundColor: tema.acento,
-                opacity: pressed ? 0.9 : 1,
-                transform: [{ scale: pressed ? 0.985 : 1 }],
+                paddingVertical: 8,
+                opacity: pressed ? 0.6 : 1,
               })}
             >
-              <IconCash size={18} color="#fff" />
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
-                Cobrar en venta
+              <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                Abrir en venta
               </Text>
             </Pressable>
 
@@ -567,7 +676,7 @@ function Detalle({
                 onPress={onIniciarCancelar}
                 style={({ pressed }) => ({
                   alignItems: "center",
-                  paddingVertical: 10,
+                  paddingVertical: 8,
                   opacity: pressed ? 0.6 : 1,
                 })}
               >

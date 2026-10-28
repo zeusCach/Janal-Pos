@@ -19,9 +19,12 @@ export type Ticket = {
 };
 
 export type CuentaItem = {
+  productoId: string;
+  carneId: string | null;
   nombre: string;
   cantidad: number;
   precio: number;
+  comentario: string | null;
   enviada: boolean;
   comanda: number | null;
 };
@@ -228,7 +231,7 @@ export async function fetchCuentas(
       id, tipo, mesa_id, estado, total, metodo_pago, motivo_cancelacion, created_at, cobrado_at,
       mesas(numero),
       empleados!pedidos_empleado_id_fkey(nombre),
-      pedido_items(cantidad, precio_unitario, comanda_id, productos(nombre), carnes(nombre), comandas(numero))
+      pedido_items(producto_id, carne_id, cantidad, precio_unitario, comentario, comanda_id, productos(nombre), carnes(nombre), comandas(numero))
     `,
     )
     .eq("negocio_id", negocioId)
@@ -238,11 +241,14 @@ export async function fetchCuentas(
 
   return (data ?? []).map((p: any) => {
     const items: CuentaItem[] = (p.pedido_items ?? []).map((i: any) => ({
+      productoId: i.producto_id,
+      carneId: i.carne_id ?? null,
       nombre: i.carnes?.nombre
         ? `${i.productos.nombre} (${i.carnes.nombre})`
         : i.productos.nombre,
       cantidad: i.cantidad,
       precio: Number(i.precio_unitario),
+      comentario: i.comentario ?? null,
       enviada: i.comanda_id != null,
       comanda: i.comandas?.numero ?? null,
     }));
