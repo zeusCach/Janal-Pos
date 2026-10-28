@@ -12,6 +12,8 @@ export type Linea = {
   cantidad: number;
   carneId: string | null;
   comentario: string;
+  enviada?: boolean;
+  comandaNumero?: number | null;
 };
 
 export type Pedido = {
@@ -80,6 +82,7 @@ export const useCarrito = create<Estado>()((set, get) => {
       editarActiva((lineas) => {
         const igual = lineas.find(
           (l) =>
+            !l.enviada &&
             l.productoId === linea.productoId &&
             l.carneId === linea.carneId &&
             l.comentario === "",
@@ -91,7 +94,14 @@ export const useCarrito = create<Estado>()((set, get) => {
         }
         return [
           ...lineas,
-          { ...linea, key: nuevaKey(), cantidad: 1, comentario: "" },
+          {
+            ...linea,
+            key: nuevaKey(),
+            cantidad: 1,
+            comentario: "",
+            enviada: false,
+            comandaNumero: null,
+          },
         ];
       }),
 
@@ -99,14 +109,18 @@ export const useCarrito = create<Estado>()((set, get) => {
       editarActiva((lineas) =>
         lineas
           .map((l) =>
-            l.key === key ? { ...l, cantidad: l.cantidad + delta } : l,
+            l.key === key && !l.enviada
+              ? { ...l, cantidad: l.cantidad + delta }
+              : l,
           )
           .filter((l) => l.cantidad > 0),
       ),
 
     comentar: (key, texto) =>
       editarActiva((lineas) =>
-        lineas.map((l) => (l.key === key ? { ...l, comentario: texto } : l)),
+        lineas.map((l) =>
+          l.key === key && !l.enviada ? { ...l, comentario: texto } : l,
+        ),
       ),
 
     limpiar: () => editarActiva(() => []),

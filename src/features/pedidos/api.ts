@@ -18,24 +18,48 @@ export type Ticket = {
   }[];
 };
 
-const itemsDe = (p: Pedido) =>
-  p.lineas.map((l) => ({
-    producto_id: l.productoId,
-    carne_id: l.carneId,
-    cantidad: l.cantidad,
-    comentario: l.comentario || null,
-  }));
+export type CuentaItem = {
+  nombre: string;
+  cantidad: number;
+  precio: number;
+  enviada: boolean;
+  comanda: number | null;
+};
 
-// Autoguardado: devuelve el id del pedido
-export async function guardarPedido(
-  negocioId: string,
-  p: Pedido,
-  empleado: { id: string; pin: string },
-) {
+export type Cuenta = {
+  id: string;
+  tipo: "mesa" | "llevar";
+  mesaId: string | null;
+  mesaNumero: number | null;
+  estado: "abierto" | "cobrado" | "cancelado";
+  total: number;
+  metodo: string | null;
+  creadaAt: string;
+  cobradaAt: string | null;
+  empleado: string | null;
+  items: CuentaItem[];
+  pendientes: number;
+  comandas: number;
+  motivo: string | null;
+};
+
+type Cred = { id: string; pin: string };
+
+const itemsDe = (p: Pedido) =>
+  p.lineas
+    .filter((l) => !l.enviada)
+    .map((l) => ({
+      producto_id: l.productoId,
+      carne_id: l.carneId,
+      cantidad: l.cantidad,
+      comentario: l.comentario || null,
+    }));
+
+export async function guardarPedido(negocioId: string, p: Pedido, cred: Cred) {
   const { data, error } = await supabase.rpc("guardar_pedido_pin", {
     p_negocio: negocioId,
-    p_empleado: empleado.id,
-    p_pin: empleado.pin,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
     p_pedido_id: p.pedidoId,
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
@@ -53,18 +77,41 @@ export async function guardarPedido(
   return r?.pedido_id ?? null;
 }
 
+export async function enviarComanda(
+  negocioId: string,
+  pedidoId: string,
+  cred: Cred,
+) {
+  const { data, error } = await supabase.rpc("enviar_comanda_pin", {
+    p_negocio: negocioId,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
+    p_pedido_id: pedidoId,
+  });
+  if (error) throw error;
+
+  const r = data as {
+    ok: boolean;
+    error?: string;
+    comanda?: number;
+    items?: number;
+  };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo enviar a cocina");
+  return { comanda: Number(r.comanda), items: Number(r.items) };
+}
+
 export async function cobrarPedido(
   negocioId: string,
   p: Pedido,
   metodo: "efectivo" | "tarjeta" | "transferencia",
   recibido: number | null,
-  empleado: { id: string; pin: string },
+  cred: Cred,
   propina: number,
 ) {
   const { data, error } = await supabase.rpc("cobrar_con_pin", {
     p_negocio: negocioId,
-    p_empleado: empleado.id,
-    p_pin: empleado.pin,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
     p_pedido_id: p.pedidoId,
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
@@ -86,6 +133,7 @@ export async function cobrarPedido(
   if (!r.ok) throw new Error(r.error ?? "No se pudo cobrar");
   return r;
 }
+
 export async function fetchTicket(pedidoId: string): Promise<Ticket> {
   const { data, error } = await supabase
     .from("pedidos")
@@ -134,9 +182,10 @@ export async function fetchPedidosAbiertos(
       id, tipo, mesa_id,
       mesas(numero),
       pedido_items(
-        producto_id, carne_id, cantidad, precio_unitario, comentario,
+        producto_id, carne_id, cantidad, precio_unitario, comentario, comanda_id,
         productos(nombre, categorias(color, icono)),
-        carnes(nombre)
+        carnes(nombre),
+        comandas(numero)
       )
     `,
     )
@@ -162,6 +211,78 @@ export async function fetchPedidosAbiertos(
       cantidad: i.cantidad,
       carneId: i.carne_id,
       comentario: i.comentario ?? "",
+      enviada: i.comanda_id != null,
+      comandaNumero: i.comandas?.numero ?? null,
     })),
   })) as Pedido[];
+}
+
+export async function fetchCuentas(
+  negocioId: string,
+  desdeISO: string,
+): Promise<Cuenta[]> {
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(
+      `
+      id, tipo, mesa_id, estado, total, metodo_pago, motivo_cancelacion, created_at, cobrado_at,
+      mesas(numero),
+      empleados!pedidos_empleado_id_fkey(nombre),
+      pedido_items(cantidad, precio_unitario, comanda_id, productos(nombre), carnes(nombre), comandas(numero))
+    `,
+    )
+    .eq("negocio_id", negocioId)
+    .or(`estado.eq.abierto,created_at.gte.${desdeISO}`)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return (data ?? []).map((p: any) => {
+    const items: CuentaItem[] = (p.pedido_items ?? []).map((i: any) => ({
+      nombre: i.carnes?.nombre
+        ? `${i.productos.nombre} (${i.carnes.nombre})`
+        : i.productos.nombre,
+      cantidad: i.cantidad,
+      precio: Number(i.precio_unitario),
+      enviada: i.comanda_id != null,
+      comanda: i.comandas?.numero ?? null,
+    }));
+
+    return {
+      id: p.id,
+      tipo: p.tipo,
+      mesaId: p.mesa_id,
+      mesaNumero: p.mesas?.numero ?? null,
+      estado: p.estado,
+      total: items.reduce((s, i) => s + i.precio * i.cantidad, 0),
+      metodo: p.metodo_pago,
+      motivo: p.motivo_cancelacion ?? null,
+      creadaAt: p.created_at,
+      cobradaAt: p.cobrado_at,
+      empleado: p.empleados?.nombre ?? null,
+      items,
+      pendientes: items.filter((i) => !i.enviada).length,
+      comandas: new Set(items.map((i) => i.comanda).filter((n) => n != null))
+        .size,
+    } as Cuenta;
+  });
+}
+
+export async function cancelarCuenta(
+  negocioId: string,
+  pedidoId: string,
+  cred: Cred,
+  motivo: string,
+) {
+  const { data, error } = await supabase.rpc("cancelar_cuenta_pin", {
+    p_negocio: negocioId,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
+    p_pedido_id: pedidoId,
+    p_motivo: motivo,
+  });
+  if (error) throw error;
+
+  const r = data as { ok: boolean; error?: string };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo cancelar la cuenta");
+  return r;
 }
