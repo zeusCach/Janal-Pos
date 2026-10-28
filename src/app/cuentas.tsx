@@ -1,3 +1,4 @@
+import { EstadoSync } from "@/components/EstadoSync";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
 import { fetchNegocioId } from "@/features/catalogo/api";
@@ -107,6 +108,8 @@ export default function Cuentas() {
     enabled: !!negocioId,
     refetchInterval: 5000,
   });
+
+  const ultimaCuentas = cuentas.dataUpdatedAt;
 
   const todas = cuentas.data ?? [];
   const abiertas = todas.filter((c) => c.estado === "abierto");
@@ -264,7 +267,9 @@ export default function Cuentas() {
         <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "600" }}>
           Cuentas
         </Text>
-        <View style={{ width: 60 }} />
+        <View style={{ width: 140, alignItems: "flex-end" }}>
+          <EstadoSync ultimaActualizacion={ultimaCuentas} />
+        </View>
       </View>
 
       <View style={{ flex: 1, flexDirection: "row" }}>
