@@ -170,6 +170,14 @@ export default function Cuentas() {
     });
   }
 
+  async function verTicket(c: Cuenta) {
+    try {
+      setTicket(await fetchTicket(c.id));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "No se pudo cargar el ticket");
+    }
+  }
+
   async function cobrar(
     metodo: "efectivo" | "tarjeta" | "transferencia",
     recibido: number | null,
@@ -429,6 +437,7 @@ export default function Cuentas() {
               setMotivo={setMotivo}
               onConfirmarCancelar={confirmarCancelar}
               onAnular={anularItem}
+              onTicket={() => verTicket(seleccionada)}
               err={err}
             />
           )}
@@ -568,6 +577,7 @@ function Detalle({
   setMotivo,
   onConfirmarCancelar,
   onAnular,
+  onTicket,
   err,
 }: {
   c: Cuenta;
@@ -584,6 +594,7 @@ function Detalle({
   setMotivo: (m: string) => void;
   onConfirmarCancelar: () => void;
   onAnular: (itemId: string, motivo: string) => Promise<void>;
+  onTicket: () => void;
   err: string | null;
 }) {
   const abierta = c.estado === "abierto";
@@ -704,6 +715,27 @@ function Detalle({
           <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
             Esta cuenta no tiene productos
           </Text>
+        )}
+
+        {c.estado !== "cancelado" && (
+          <Pressable
+            onPress={onTicket}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              paddingVertical: 12,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: tema.borde,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <Text style={{ color: tema.texto, fontSize: 14 }}>
+              Ver y compartir ticket
+            </Text>
+          </Pressable>
         )}
 
         {abierta && (
