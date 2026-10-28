@@ -242,8 +242,12 @@ export default function Caja() {
 
   const movs = useQuery({
     queryKey: ["cajaMov", cajaId],
-    queryFn: () => fetchMovimientosCaja(cajaId!),
-    enabled: !!cajaId,
+    queryFn: () =>
+      fetchMovimientosCaja(negocioId!, cajaId!, {
+        id: empleado!.id,
+        pin: empleado!.pin,
+      }),
+    enabled: !!cajaId && !!empleado,
     refetchInterval: 5000,
   });
 

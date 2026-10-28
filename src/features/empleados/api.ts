@@ -313,22 +313,40 @@ export async function cerrarCaja(
 }
 
 export async function fetchMovimientosCaja(
+  negocioId: string,
   cajaId: string,
+  cred: { id: string; pin: string },
 ): Promise<MovimientoCaja[]> {
-  const { data, error } = await supabase
-    .from("movimientos_caja")
-    .select("id, tipo, monto, concepto, created_at, empleados(nombre)")
-    .eq("caja_id", cajaId)
-    .order("created_at", { ascending: false });
+  const { data, error } = await supabase.rpc("movimientos_de_caja", {
+    p_negocio: negocioId,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
+    p_caja: cajaId,
+  });
   if (error) throw error;
 
-  return (data ?? []).map((m: any) => ({
+  const r = data as {
+    ok: boolean;
+    error?: string;
+    movimientos?: {
+      id: string;
+      tipo: "retiro" | "gasto";
+      monto: number;
+      concepto: string;
+      created_at: string;
+      quien: string | null;
+    }[];
+  };
+  if (!r.ok)
+    throw new Error(r.error ?? "No se pudieron cargar los movimientos");
+
+  return (r.movimientos ?? []).map((m) => ({
     id: m.id,
     tipo: m.tipo,
     monto: Number(m.monto),
     concepto: m.concepto,
     created_at: m.created_at,
-    quien: m.empleados?.nombre ?? "—",
+    quien: m.quien ?? "—",
   }));
 }
 
@@ -410,4 +428,36 @@ export async function fetchReporteDia(
       minutos: Number(e.minutos),
     })),
   };
+}
+
+export async function crearEmpleado(
+  negocioId: string,
+  dueno: { id: string; pin: string },
+  datos: { nombre: string; rol: Rol; pin: string },
+): Promise<RespuestaPin & { empleado_id?: string }> {
+  const { data, error } = await supabase.rpc("crear_empleado_pin", {
+    p_negocio: negocioId,
+    p_dueno: dueno.id,
+    p_pin_dueno: dueno.pin,
+    p_nombre: datos.nombre,
+    p_rol: datos.rol,
+    p_pin_nuevo: datos.pin,
+  });
+  if (error) throw error;
+  return data as RespuestaPin & { empleado_id?: string };
+}
+
+export async function cambiarPin(
+  negocioId: string,
+  empleado: { id: string; pin: string },
+  pinNuevo: string,
+): Promise<RespuestaPin> {
+  const { data, error } = await supabase.rpc("cambiar_pin_empleado", {
+    p_negocio: negocioId,
+    p_empleado: empleado.id,
+    p_pin_actual: empleado.pin,
+    p_pin_nuevo: pinNuevo,
+  });
+  if (error) throw error;
+  return data as RespuestaPin;
 }
