@@ -2,13 +2,20 @@ import { supabase } from "@/lib/supabase";
 import type { Pedido } from "./carrito";
 
 export type Ticket = {
+  pedidoId: string;
+  negocioId: string;
   folio: number;
   tipo: "mesa" | "llevar";
   mesaNumero: number | null;
   fecha: string;
+  estado: "abierto" | "cobrado" | "cancelado";
+  atendio: string | null;
+  cobro: string | null;
   metodo: string | null;
   recibido: number | null;
   cambio: number | null;
+  subtotal: number;
+  propina: number;
   total: number;
   items: {
     nombre: string;
@@ -185,8 +192,11 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
     .from("pedidos")
     .select(
       `
-      folio, tipo, total, metodo_pago, recibido, cambio, cobrado_at,
+      id, negocio_id, folio, tipo, estado, total, propina, metodo_pago, recibido, cambio,
+      created_at, cobrado_at,
       mesas(numero),
+      empleados!pedidos_empleado_id_fkey(nombre),
+      comandas(enviada_at, empleados(nombre)),
       pedido_items(anulada, cantidad, precio_unitario, comentario, productos(nombre), carnes(nombre))
     `,
     )
@@ -195,28 +205,49 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
   if (error) throw error;
 
   const p: any = data;
+
+  // Quien mandó la primera comanda es quien atendió la mesa
+  const primeraComanda = [...(p.comandas ?? [])].sort(
+    (a: any, b: any) =>
+      new Date(a.enviada_at).getTime() - new Date(b.enviada_at).getTime(),
+  )[0];
+
+  const items = (p.pedido_items ?? [])
+    .filter((i: any) => !i.anulada)
+    .map((i: any) => ({
+      nombre: i.carnes?.nombre
+        ? `${i.productos.nombre} (${i.carnes.nombre})`
+        : i.productos.nombre,
+      cantidad: i.cantidad,
+      precio: Number(i.precio_unitario),
+      comentario: i.comentario ?? null,
+    }));
+
+  const subtotal = items.reduce(
+    (s: number, i: any) => s + i.precio * i.cantidad,
+    0,
+  );
+
   return {
-    folio: p.folio,
+    pedidoId: p.id,
+    negocioId: p.negocio_id,
+    folio: Number(p.folio),
     tipo: p.tipo,
     mesaNumero: p.mesas?.numero ?? null,
-    fecha: new Date(p.cobrado_at ?? Date.now()).toLocaleString("es-MX", {
+    fecha: new Date(p.cobrado_at ?? p.created_at).toLocaleString("es-MX", {
       dateStyle: "short",
       timeStyle: "short",
     }),
-    metodo: p.metodo_pago,
+    estado: p.estado,
+    atendio: primeraComanda?.empleados?.nombre ?? p.empleados?.nombre ?? null,
+    cobro: p.estado === "cobrado" ? (p.empleados?.nombre ?? null) : null,
+    metodo: p.metodo_pago ?? null,
     recibido: p.recibido == null ? null : Number(p.recibido),
     cambio: p.cambio == null ? null : Number(p.cambio),
-    total: Number(p.total),
-    items: (p.pedido_items ?? [])
-      .filter((i: any) => !i.anulada)
-      .map((i: any) => ({
-        nombre: i.carnes?.nombre
-          ? `${i.productos.nombre} (${i.carnes.nombre})`
-          : i.productos.nombre,
-        cantidad: i.cantidad,
-        precio: Number(i.precio_unitario),
-        comentario: i.comentario,
-      })),
+    subtotal,
+    propina: Number(p.propina ?? 0),
+    total: p.estado === "cobrado" ? Number(p.total) : subtotal,
+    items,
   };
 }
 

@@ -1,17 +1,29 @@
 import type { Ticket } from "@/features/pedidos/api";
-import { ticketHtml, ticketTexto } from "@/features/pedidos/ticket";
-import { tema } from "@/theme/tema";
-import { IconBrandWhatsapp, IconPrinter } from "@tabler/icons-react-native";
-import * as Print from "expo-print";
-import { useState } from "react";
+import { imprimirHtml } from "@/features/pedidos/imprimir";
 import {
-    Linking,
-    Modal,
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
+  archivoParaEnvio,
+  mensajeWhatsApp,
+  subirTicket,
+  ticketHtml,
+  titulo,
+} from "@/features/pedidos/ticket";
+import { tema } from "@/theme/tema";
+import {
+  IconBrandWhatsapp,
+  IconFileTypePdf,
+  IconPrinter,
+} from "@tabler/icons-react-native";
+import * as Sharing from "expo-sharing";
+import { useState, type ReactNode } from "react";
+import {
+  ActivityIndicator,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 
 type Props = {
@@ -19,35 +31,159 @@ type Props = {
   onClose: () => void;
 };
 
+type Accion = "print" | "share" | "wa" | null;
+
+const money = (n: number) => `$${Number(n).toFixed(2)}`;
+const esWeb = Platform.OS === "web";
+
+const ESTADO_TEXTO: Record<Ticket["estado"], string> = {
+  abierto: "Abierto",
+  cobrado: "Cobrado",
+  cancelado: "Cancelado",
+};
+const ESTADO_COLOR: Record<Ticket["estado"], string> = {
+  abierto: "#E0A030",
+  cobrado: "#3FB27F",
+  cancelado: tema.peligro,
+};
+
+function Fila({
+  etiqueta,
+  valor,
+  grande,
+}: {
+  etiqueta: string;
+  valor: string;
+  grande?: boolean;
+}) {
+  return (
+    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+      <Text style={{ color: tema.textoSec, fontSize: 14 }}>{etiqueta}</Text>
+      <Text
+        style={{
+          color: tema.texto,
+          fontSize: grande ? 18 : 14,
+          fontWeight: grande ? "600" : "400",
+        }}
+      >
+        {valor}
+      </Text>
+    </View>
+  );
+}
+
+function Boton({
+  onPress,
+  disabled,
+  children,
+}: {
+  onPress: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        paddingVertical: 13,
+        borderRadius: 12,
+        backgroundColor: tema.superficie2,
+        borderWidth: 1,
+        borderColor: tema.borde,
+        opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
+      })}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 export function ModalTicket({ ticket, onClose }: Props) {
   const [numero, setNumero] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
+  const [accion, setAccion] = useState<Accion>(null);
 
   function cerrar() {
     setNumero("");
     setAviso(null);
+    setAccion(null);
     onClose();
   }
 
   async function imprimir() {
     if (!ticket) return;
+    setAccion("print");
+    setAviso(null);
     try {
-      await Print.printAsync({ html: ticketHtml(ticket) });
-    } catch {
-      setAviso("No se pudo imprimir en este dispositivo");
+      await imprimirHtml(ticketHtml(ticket));
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : "No se pudo imprimir");
+    } finally {
+      setAccion(null);
     }
   }
 
-  function enviarWhatsApp() {
+  // Tableta: PDF adjunto con el menú del sistema.
+  // Web: el diálogo de impresión, donde se elige "Guardar como PDF".
+  async function pdf() {
+    if (!ticket) return;
+    setAccion("share");
+    setAviso(null);
+    try {
+      if (esWeb) {
+        await imprimirHtml(ticketHtml(ticket));
+        return;
+      }
+      const archivo = await archivoParaEnvio(ticket);
+      if (!archivo.uri || !(await Sharing.isAvailableAsync())) {
+        setAviso("Compartir no está disponible en este dispositivo");
+        return;
+      }
+      await Sharing.shareAsync(archivo.uri, {
+        mimeType: "application/pdf",
+        UTI: "com.adobe.pdf",
+        dialogTitle: `Ticket folio ${ticket.folio}`,
+      });
+    } catch (e) {
+      setAviso(e instanceof Error ? e.message : "No se pudo generar el PDF");
+    } finally {
+      setAccion(null);
+    }
+  }
+
+  async function enviarWhatsApp() {
     if (!ticket) return;
     const limpio = numero.replace(/\D/g, "");
     if (limpio.length !== 10) {
       setAviso("Escribe un número de 10 dígitos");
       return;
     }
-    const url = `https://wa.me/52${limpio}?text=${encodeURIComponent(ticketTexto(ticket))}`;
-    Linking.openURL(url).catch(() => setAviso("No se pudo abrir WhatsApp"));
+    setAccion("wa");
+    setAviso(null);
+    try {
+      const archivo = await archivoParaEnvio(ticket);
+      const enlace = await subirTicket(ticket, archivo);
+      const url = `https://wa.me/52${limpio}?text=${encodeURIComponent(
+        mensajeWhatsApp(ticket, enlace),
+      )}`;
+      await Linking.openURL(url);
+    } catch (e) {
+      setAviso(
+        e instanceof Error
+          ? e.message
+          : "No se pudo enviar. Revisa la conexión.",
+      );
+    } finally {
+      setAccion(null);
+    }
   }
+
+  const ocupado = accion !== null;
 
   return (
     <Modal
@@ -65,111 +201,157 @@ export function ModalTicket({ ticket, onClose }: Props) {
           padding: 24,
         }}
       >
-        <View
-          style={{
-            width: 420,
-            maxWidth: "100%",
-            padding: 20,
-            gap: 14,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: tema.borde,
-            backgroundColor: tema.superficie,
-          }}
-        >
-          <Text style={{ color: tema.texto, fontSize: 18, fontWeight: "500" }}>
-            Ticket · Folio {ticket?.folio}
-          </Text>
-
-          <ScrollView
+        {ticket && (
+          <View
             style={{
-              maxHeight: 240,
-              padding: 12,
-              borderRadius: 8,
-              backgroundColor: tema.fondo,
-            }}
-          >
-            <Text
-              style={{
-                color: tema.texto,
-                fontFamily: "monospace",
-                fontSize: 13,
-              }}
-            >
-              {ticket ? ticketTexto(ticket).replace(/\*/g, "") : ""}
-            </Text>
-          </ScrollView>
-
-          <Pressable
-            onPress={imprimir}
-            style={{
-              flexDirection: "row",
-              justifyContent: "center",
-              alignItems: "center",
-              gap: 8,
-              padding: 12,
-              borderRadius: 8,
+              width: 440,
+              maxWidth: "100%",
+              padding: 20,
+              gap: 16,
+              borderRadius: 18,
               borderWidth: 1,
               borderColor: tema.borde,
-              backgroundColor: tema.superficie2,
+              backgroundColor: tema.superficie,
             }}
           >
-            <IconPrinter size={18} color={tema.texto} />
-            <Text style={{ color: tema.texto, fontSize: 15 }}>
-              Imprimir ticket
-            </Text>
-          </Pressable>
-
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-              Enviar por WhatsApp
-            </Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <TextInput
-                keyboardType="phone-pad"
-                placeholder="10 dígitos"
-                placeholderTextColor={tema.textoMuted}
-                value={numero}
-                onChangeText={setNumero}
+            <View
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
+            >
+              <Text
+                style={{ color: tema.texto, fontSize: 18, fontWeight: "600" }}
+              >
+                Folio {ticket.folio}
+              </Text>
+              <Text
                 style={{
-                  flex: 1,
-                  borderWidth: 1,
-                  borderColor: tema.borde,
-                  borderRadius: 8,
-                  padding: 12,
-                  fontSize: 16,
-                  color: tema.texto,
-                  backgroundColor: tema.fondo,
-                }}
-              />
-              <Pressable
-                onPress={enviarWhatsApp}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 6,
-                  paddingHorizontal: 14,
-                  borderRadius: 8,
-                  backgroundColor: "#25D366",
+                  color: ESTADO_COLOR[ticket.estado],
+                  fontSize: 12,
+                  fontWeight: "600",
                 }}
               >
-                <IconBrandWhatsapp size={18} color="#fff" />
-                <Text style={{ color: "#fff", fontSize: 15 }}>Enviar</Text>
-              </Pressable>
+                {ESTADO_TEXTO[ticket.estado]}
+              </Text>
             </View>
+
+            <View
+              style={{
+                gap: 8,
+                padding: 14,
+                borderRadius: 12,
+                backgroundColor: tema.superficie2,
+              }}
+            >
+              <Fila etiqueta="Pedido" valor={titulo(ticket)} />
+              <Fila etiqueta="Atendió" valor={ticket.atendio ?? "—"} />
+              {ticket.cobro && <Fila etiqueta="Cobró" valor={ticket.cobro} />}
+              <Fila etiqueta="Total" valor={money(ticket.total)} grande />
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Boton onPress={imprimir} disabled={ocupado}>
+                  {accion === "print" ? (
+                    <ActivityIndicator color={tema.texto} />
+                  ) : (
+                    <IconPrinter size={18} color={tema.texto} />
+                  )}
+                  <Text style={{ color: tema.texto, fontSize: 14 }}>
+                    Imprimir
+                  </Text>
+                </Boton>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Boton onPress={pdf} disabled={ocupado}>
+                  {accion === "share" ? (
+                    <ActivityIndicator color={tema.texto} />
+                  ) : (
+                    <IconFileTypePdf size={18} color={tema.texto} />
+                  )}
+                  <Text style={{ color: tema.texto, fontSize: 14 }}>
+                    {esWeb ? "Guardar PDF" : "PDF"}
+                  </Text>
+                </Boton>
+              </View>
+            </View>
+
+            <View style={{ height: 1, backgroundColor: tema.borde }} />
+
+            <View style={{ gap: 8 }}>
+              <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+                Enviar ticket por WhatsApp
+              </Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TextInput
+                  keyboardType="phone-pad"
+                  placeholder="10 dígitos"
+                  placeholderTextColor={tema.textoMuted}
+                  value={numero}
+                  onChangeText={setNumero}
+                  style={{
+                    flex: 1,
+                    borderRadius: 12,
+                    padding: 12,
+                    fontSize: 16,
+                    color: tema.texto,
+                    backgroundColor: tema.fondo,
+                    borderWidth: 1,
+                    borderColor: tema.borde,
+                  }}
+                />
+                <Pressable
+                  onPress={enviarWhatsApp}
+                  disabled={ocupado}
+                  style={({ pressed }) => ({
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    paddingHorizontal: 16,
+                    borderRadius: 12,
+                    backgroundColor: "#25D366",
+                    opacity: ocupado ? 0.4 : pressed ? 0.9 : 1,
+                  })}
+                >
+                  {accion === "wa" ? (
+                    <ActivityIndicator color="#fff" />
+                  ) : (
+                    <>
+                      <IconBrandWhatsapp size={18} color="#fff" />
+                      <Text
+                        style={{
+                          color: "#fff",
+                          fontSize: 15,
+                          fontWeight: "500",
+                        }}
+                      >
+                        Enviar
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              </View>
+              <Text style={{ color: tema.textoMuted, fontSize: 11 }}>
+                {esWeb
+                  ? "En web se envía el ticket como enlace HTML, válido 7 días."
+                  : "Envía un enlace al PDF, válido 7 días. Para adjuntar el archivo directamente, usa PDF."}
+              </Text>
+            </View>
+
+            {aviso && (
+              <Text style={{ color: tema.peligro, fontSize: 13 }}>{aviso}</Text>
+            )}
+
+            <Pressable
+              onPress={cerrar}
+              style={{ alignItems: "center", padding: 8 }}
+            >
+              <Text style={{ color: tema.textoSec, fontSize: 14 }}>Cerrar</Text>
+            </Pressable>
           </View>
-
-          {aviso && (
-            <Text style={{ color: tema.peligro, fontSize: 13 }}>{aviso}</Text>
-          )}
-
-          <Pressable
-            onPress={cerrar}
-            style={{ alignItems: "center", padding: 8 }}
-          >
-            <Text style={{ color: tema.textoSec }}>Cerrar</Text>
-          </Pressable>
-        </View>
+        )}
       </View>
     </Modal>
   );
