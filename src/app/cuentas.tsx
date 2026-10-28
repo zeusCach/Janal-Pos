@@ -3,6 +3,7 @@ import { ModalTicket } from "@/components/ModalTicket";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
+  anularLinea,
   cancelarCuenta,
   cobrarPedido,
   fetchCuentas,
@@ -30,6 +31,11 @@ import Animated, { FadeIn } from "react-native-reanimated";
 type Tab = "secciones" | "por_cobrar" | "cobradas" | "canceladas";
 
 const MOTIVOS = ["Cliente se retiró", "Error de captura", "Pedido duplicado"];
+const MOTIVOS_LINEA = [
+  "Cliente lo quitó",
+  "Error de captura",
+  "No había ingrediente",
+];
 const METODO: Record<string, string> = {
   efectivo: "Efectivo",
   tarjeta: "Tarjeta",
@@ -47,7 +53,7 @@ const hora = (iso: string | null) =>
 const titulo = (c: Cuenta) =>
   c.tipo === "mesa" ? `Mesa ${c.mesaNumero}` : "Para llevar";
 
-// Convierte la cuenta en el Pedido que espera cobrarPedido
+// Convierte la cuenta en el Pedido que espera cobrarPedido (sin líneas anuladas)
 function aPedido(c: Cuenta): Pedido {
   return {
     clave: c.tipo === "mesa" ? `mesa-${c.mesaId}` : "llevar",
@@ -55,19 +61,21 @@ function aPedido(c: Cuenta): Pedido {
     tipo: c.tipo,
     mesaId: c.mesaId,
     mesaNumero: c.mesaNumero,
-    lineas: c.items.map((i, idx) => ({
-      key: `${c.id}-${idx}`,
-      productoId: i.productoId,
-      nombre: i.nombre,
-      color: "c-gray",
-      icono: null,
-      precioUnitario: i.precio,
-      cantidad: i.cantidad,
-      carneId: i.carneId,
-      comentario: i.comentario ?? "",
-      enviada: i.enviada,
-      comandaNumero: i.comanda,
-    })),
+    lineas: c.items
+      .filter((i) => !i.anulada)
+      .map((i, idx) => ({
+        key: `${c.id}-${idx}`,
+        productoId: i.productoId,
+        nombre: i.nombre,
+        color: "c-gray",
+        icono: null,
+        precioUnitario: i.precio,
+        cantidad: i.cantidad,
+        carneId: i.carneId,
+        comentario: i.comentario ?? "",
+        enviada: i.enviada,
+        comandaNumero: i.comanda,
+      })),
   };
 }
 
@@ -134,6 +142,8 @@ export default function Cuentas() {
 
   const puedeCancelar = !!empleado && empleado.rol !== "cocinero";
   const puedeCobrar = !!empleado && empleado.rol !== "cocinero";
+  const puedeAnular =
+    !!empleado && (empleado.rol === "dueno" || empleado.rol === "servicio");
 
   function seleccionar(c: Cuenta) {
     setSeleccionadaId(c.id);
@@ -210,6 +220,19 @@ export default function Cuentas() {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "No se pudo cancelar");
     }
+  }
+
+  async function anularItem(itemId: string, motivoLinea: string) {
+    if (!negocioId || !empleado) return;
+    await anularLinea(
+      negocioId,
+      itemId,
+      { id: empleado.id, pin: empleado.pin },
+      motivoLinea,
+    );
+    qc.invalidateQueries({ queryKey: ["cuentas"] });
+    qc.invalidateQueries({ queryKey: ["abiertos"] });
+    qc.invalidateQueries({ queryKey: ["comandas"] });
   }
 
   return (
@@ -382,9 +405,11 @@ export default function Cuentas() {
             </View>
           ) : (
             <Detalle
+              key={seleccionada.id}
               c={seleccionada}
               puedeCobrar={puedeCobrar}
               puedeCancelar={puedeCancelar}
+              puedeAnular={puedeAnular}
               cobrando={cobrando}
               cancelando={cancelando}
               onCobrar={() => setCobroAbierto(true)}
@@ -398,6 +423,7 @@ export default function Cuentas() {
               motivo={motivo}
               setMotivo={setMotivo}
               onConfirmarCancelar={confirmarCancelar}
+              onAnular={anularItem}
               err={err}
             />
           )}
@@ -526,6 +552,7 @@ function Detalle({
   c,
   puedeCobrar,
   puedeCancelar,
+  puedeAnular,
   cobrando,
   cancelando,
   onCobrar,
@@ -535,11 +562,13 @@ function Detalle({
   motivo,
   setMotivo,
   onConfirmarCancelar,
+  onAnular,
   err,
 }: {
   c: Cuenta;
   puedeCobrar: boolean;
   puedeCancelar: boolean;
+  puedeAnular: boolean;
   cobrando: boolean;
   cancelando: boolean;
   onCobrar: () => void;
@@ -549,9 +578,15 @@ function Detalle({
   motivo: string;
   setMotivo: (m: string) => void;
   onConfirmarCancelar: () => void;
+  onAnular: (itemId: string, motivo: string) => Promise<void>;
   err: string | null;
 }) {
   const abierta = c.estado === "abierto";
+
+  const [anulandoId, setAnulandoId] = useState<string | null>(null);
+  const [motivoLinea, setMotivoLinea] = useState("");
+  const [busyAnul, setBusyAnul] = useState(false);
+  const [errAnul, setErrAnul] = useState<string | null>(null);
 
   const sinEnviar = c.items.filter((i) => !i.enviada);
   const porComanda = new Map<number, CuentaItem[]>();
@@ -559,6 +594,21 @@ function Detalle({
     if (!i.enviada) continue;
     const n = i.comanda ?? 0;
     porComanda.set(n, [...(porComanda.get(n) ?? []), i]);
+  }
+
+  async function confirmarAnular(itemId: string) {
+    if (!motivoLinea.trim()) return setErrAnul("Escribe el motivo");
+    setBusyAnul(true);
+    setErrAnul(null);
+    try {
+      await onAnular(itemId, motivoLinea.trim());
+      setAnulandoId(null);
+      setMotivoLinea("");
+    } catch (e) {
+      setErrAnul(e instanceof Error ? e.message : "No se pudo anular");
+    } finally {
+      setBusyAnul(false);
+    }
   }
 
   return (
@@ -605,16 +655,42 @@ function Detalle({
 
         {[...porComanda.entries()].map(([num, items]) => (
           <Bloque key={num} titulo={`Comanda #${num}`} color="#D85A30">
-            {items.map((i, idx) => (
-              <ItemLinea key={idx} i={i} />
+            {items.map((i) => (
+              <ItemLinea
+                key={i.id}
+                i={i}
+                anulable={abierta && puedeAnular && !i.anulada}
+                abierto={anulandoId === i.id}
+                onToggle={() => {
+                  setErrAnul(null);
+                  setMotivoLinea("");
+                  setAnulandoId(anulandoId === i.id ? null : i.id);
+                }}
+                motivo={motivoLinea}
+                setMotivo={setMotivoLinea}
+                onConfirmar={() => confirmarAnular(i.id)}
+                busy={busyAnul}
+                err={errAnul}
+              />
             ))}
           </Bloque>
         ))}
 
         {sinEnviar.length > 0 && (
           <Bloque titulo="Sin enviar a cocina" color="#E0A030">
-            {sinEnviar.map((i, idx) => (
-              <ItemLinea key={idx} i={i} />
+            {sinEnviar.map((i) => (
+              <ItemLinea
+                key={i.id}
+                i={i}
+                anulable={false}
+                abierto={false}
+                onToggle={() => {}}
+                motivo=""
+                setMotivo={() => {}}
+                onConfirmar={() => {}}
+                busy={false}
+                err={null}
+              />
             ))}
           </Bloque>
         )}
@@ -630,7 +706,7 @@ function Detalle({
             {puedeCobrar && (
               <Pressable
                 onPress={onCobrar}
-                disabled={c.items.length === 0 || cobrando}
+                disabled={c.total <= 0 || cobrando}
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   alignItems: "center",
@@ -639,7 +715,7 @@ function Detalle({
                   paddingVertical: 15,
                   borderRadius: 14,
                   backgroundColor: tema.acento,
-                  opacity: c.items.length === 0 ? 0.4 : pressed ? 0.9 : 1,
+                  opacity: c.total <= 0 ? 0.4 : pressed ? 0.9 : 1,
                   transform: [{ scale: pressed ? 0.985 : 1 }],
                 })}
               >
@@ -826,28 +902,150 @@ function Bloque({
   );
 }
 
-function ItemLinea({ i }: { i: CuentaItem }) {
+function ItemLinea({
+  i,
+  anulable,
+  abierto,
+  onToggle,
+  motivo,
+  setMotivo,
+  onConfirmar,
+  busy,
+  err,
+}: {
+  i: CuentaItem;
+  anulable: boolean;
+  abierto: boolean;
+  onToggle: () => void;
+  motivo: string;
+  setMotivo: (m: string) => void;
+  onConfirmar: () => void;
+  busy: boolean;
+  err: string | null;
+}) {
+  const tachado = i.anulada ? "line-through" : "none";
+
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-        gap: 12,
-        borderTopWidth: 1,
-        borderColor: tema.borde,
-      }}
-    >
-      <Text style={{ color: tema.textoSec, fontSize: 14, minWidth: 28 }}>
-        {i.cantidad}×
-      </Text>
-      <Text style={{ flex: 1, color: tema.texto, fontSize: 15 }}>
-        {i.nombre}
-      </Text>
-      <Text style={{ color: tema.texto, fontSize: 15 }}>
-        {money(i.precio * i.cantidad)}
-      </Text>
+    <View style={{ borderTopWidth: 1, borderColor: tema.borde }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          gap: 12,
+        }}
+      >
+        <Text style={{ color: tema.textoSec, fontSize: 14, minWidth: 28 }}>
+          {i.cantidad}×
+        </Text>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            style={{
+              color: i.anulada ? tema.textoMuted : tema.texto,
+              fontSize: 15,
+              textDecorationLine: tachado,
+            }}
+          >
+            {i.nombre}
+          </Text>
+          {i.anulada && (
+            <Text style={{ color: tema.peligro, fontSize: 12 }}>
+              Anulada{i.motivoAnulacion ? ` · ${i.motivoAnulacion}` : ""}
+            </Text>
+          )}
+        </View>
+        <Text
+          style={{
+            color: i.anulada ? tema.textoMuted : tema.texto,
+            fontSize: 15,
+            textDecorationLine: tachado,
+          }}
+        >
+          {money(i.precio * i.cantidad)}
+        </Text>
+        {anulable && (
+          <Pressable
+            onPress={onToggle}
+            style={({ pressed }) => ({
+              paddingVertical: 4,
+              paddingHorizontal: 6,
+              opacity: pressed ? 0.6 : 1,
+            })}
+          >
+            <Text style={{ color: tema.peligro, fontSize: 12 }}>
+              {abierto ? "Cerrar" : "Anular"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+
+      {abierto && (
+        <View style={{ paddingHorizontal: 16, paddingBottom: 14, gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {MOTIVOS_LINEA.map((m) => {
+              const activo = motivo === m;
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => setMotivo(m)}
+                  style={{
+                    paddingVertical: 6,
+                    paddingHorizontal: 10,
+                    borderRadius: 8,
+                    backgroundColor: activo ? "#3A2A2C" : tema.superficie2,
+                    borderWidth: 1,
+                    borderColor: activo ? tema.peligro : "transparent",
+                  }}
+                >
+                  <Text style={{ color: tema.texto, fontSize: 12 }}>{m}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+            <TextInput
+              placeholder="Otro motivo"
+              placeholderTextColor={tema.textoMuted}
+              value={motivo}
+              onChangeText={setMotivo}
+              style={{
+                flex: 1,
+                borderRadius: 8,
+                paddingVertical: 8,
+                paddingHorizontal: 10,
+                fontSize: 13,
+                color: tema.texto,
+                backgroundColor: tema.fondo,
+              }}
+            />
+            <Pressable
+              onPress={onConfirmar}
+              disabled={busy || !motivo.trim()}
+              style={({ pressed }) => ({
+                paddingVertical: 8,
+                paddingHorizontal: 14,
+                borderRadius: 8,
+                backgroundColor: tema.peligro,
+                opacity: busy || !motivo.trim() ? 0.4 : pressed ? 0.9 : 1,
+              })}
+            >
+              {busy ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <Text
+                  style={{ color: "#fff", fontSize: 13, fontWeight: "500" }}
+                >
+                  Anular
+                </Text>
+              )}
+            </Pressable>
+          </View>
+          {err && (
+            <Text style={{ color: tema.peligro, fontSize: 12 }}>{err}</Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }

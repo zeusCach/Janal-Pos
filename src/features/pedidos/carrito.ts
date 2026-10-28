@@ -14,6 +14,8 @@ export type Linea = {
   comentario: string;
   enviada?: boolean;
   comandaNumero?: number | null;
+  anulada?: boolean;
+  motivoAnulacion?: string | null;
 };
 
 export type Pedido = {

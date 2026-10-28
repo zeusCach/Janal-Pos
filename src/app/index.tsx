@@ -812,6 +812,37 @@ function LineaPedido({
   onComentar: (t: string) => void;
   onBlur: () => void;
 }) {
+  if (l.anulada) {
+    return (
+      <Animated.View
+        entering={FadeIn.duration(160)}
+        style={{
+          padding: 12,
+          gap: 4,
+          borderRadius: 14,
+          backgroundColor: tema.superficie2,
+          borderLeftWidth: 3,
+          borderLeftColor: tema.peligro,
+          opacity: 0.6,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            color: tema.textoSec,
+            fontSize: 14,
+            textDecorationLine: "line-through",
+          }}
+        >
+          {l.cantidad}× {l.nombre}
+        </Text>
+        <Text style={{ color: tema.peligro, fontSize: 12 }}>
+          Anulada{l.motivoAnulacion ? ` · ${l.motivoAnulacion}` : ""}
+        </Text>
+      </Animated.View>
+    );
+  }
+
   const bloqueada = !!l.enviada;
 
   return (

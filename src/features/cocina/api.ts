@@ -6,6 +6,8 @@ export type ComandaItem = {
   cantidad: number;
   nombre: string;
   comentario: string | null;
+  anulada: boolean;
+  motivo: string | null;
 };
 
 export type Comanda = {
@@ -27,7 +29,7 @@ export async function fetchComandasActivas(
       `
       id, numero, estado, enviada_at,
       pedidos(tipo, mesas(numero)),
-      pedido_items(cantidad, comentario, productos(nombre), carnes(nombre))
+      pedido_items(cantidad, comentario, anulada, motivo_anulacion, productos(nombre), carnes(nombre))
     `,
     )
     .eq("negocio_id", negocioId)
@@ -48,6 +50,8 @@ export async function fetchComandasActivas(
         ? `${i.productos.nombre} (${i.carnes.nombre})`
         : i.productos.nombre,
       comentario: i.comentario ?? null,
+      anulada: !!i.anulada,
+      motivo: i.motivo_anulacion ?? null,
     })),
   }));
 }
