@@ -8,8 +8,11 @@ export function useRealtimeNegocio(negocioId: string | null) {
   useEffect(() => {
     if (!negocioId) return;
 
+    // Nombre único por montaje: evita reutilizar un canal ya suscrito
+    const nombre = `negocio-${negocioId}-${Math.random().toString(36).slice(2)}`;
+
     const canal = supabase
-      .channel(`negocio-${negocioId}`)
+      .channel(nombre)
       .on(
         "postgres_changes",
         {
@@ -18,7 +21,9 @@ export function useRealtimeNegocio(negocioId: string | null) {
           table: "mesas",
           filter: `negocio_id=eq.${negocioId}`,
         },
-        () => qc.invalidateQueries({ queryKey: ["mesas", negocioId] }),
+        () => {
+          qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
+        },
       )
       .on(
         "postgres_changes",
@@ -28,7 +33,10 @@ export function useRealtimeNegocio(negocioId: string | null) {
           table: "pedidos",
           filter: `negocio_id=eq.${negocioId}`,
         },
-        () => qc.invalidateQueries({ queryKey: ["abiertos", negocioId] }),
+        () => {
+          qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
+          qc.invalidateQueries({ queryKey: ["cuentas", negocioId] });
+        },
       )
       .subscribe();
 

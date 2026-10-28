@@ -9,13 +9,14 @@ import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
   cobrarPedido,
+  enviarComanda,
   fetchPedidosAbiertos,
   fetchTicket,
   guardarPedido,
   type Ticket,
 } from "@/features/pedidos/api";
 import { totalPedido } from "@/features/pedidos/calculos";
-import { useCarrito } from "@/features/pedidos/carrito";
+import { useCarrito, type Linea } from "@/features/pedidos/carrito";
 import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
 import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
@@ -23,15 +24,18 @@ import { tema } from "@/theme/tema";
 import {
   IconCash,
   IconClock,
+  IconLock,
   IconLogout,
   IconMinus,
   IconPencil,
   IconPlus,
+  IconReceipt2,
   IconShoppingBag,
+  IconToolsKitchen2,
   IconTrash,
 } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -59,17 +63,24 @@ const firma = (lineas: unknown) => JSON.stringify(lineas);
 
 export default function Venta() {
   const router = useRouter();
+  const params = useLocalSearchParams<{
+    tipo?: string;
+    mesaId?: string;
+    mesaNumero?: string;
+  }>();
   const qc = useQueryClient();
   const carrito = useCarrito();
   const empleado = useEmpleado((s) => s.empleado);
   const salir = useEmpleado((s) => s.salir);
-  const puedeCobrar = !!empleado && empleado.rol !== "cocinero";
+  const esCocina = empleado?.rol === "cocinero";
 
   const [catId, setCatId] = useState<string | null>(null);
   const [pendiente, setPendiente] = useState<Producto | null>(null);
   const [editando, setEditando] = useState<string | null>(null);
   const [cobrando, setCobrando] = useState(false);
+  const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   const [cobroAbierto, setCobroAbierto] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
 
@@ -114,7 +125,27 @@ export default function Venta() {
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastSaveAt = useRef(0);
 
-  // Sincroniza con el servidor sin pisar lo que estás editando
+  // Abrir una cuenta que llega desde la pantalla de Cuentas
+  useEffect(() => {
+    if (params.tipo === "llevar") {
+      carrito.abrir({ tipo: "llevar" });
+    } else if (params.tipo === "mesa" && params.mesaId) {
+      carrito.abrir({
+        tipo: "mesa",
+        mesaId: params.mesaId,
+        mesaNumero: Number(params.mesaNumero),
+      });
+    } else {
+      return;
+    }
+    router.setParams({
+      tipo: undefined,
+      mesaId: undefined,
+      mesaNumero: undefined,
+    });
+  }, [params.tipo, params.mesaId, params.mesaNumero]);
+
+  // Sincroniza con el servidor sin pisar cambios que aún no se guardan
   useEffect(() => {
     if (!abiertos.data) return;
     const locales = carrito.pedidos;
@@ -123,16 +154,19 @@ export default function Venta() {
     for (const p of abiertos.data) {
       const local = locales[p.clave];
       const pendienteLocal =
-        !!local && firma(local.lineas) !== ultimoGuardado.current[p.clave];
+        !!local &&
+        local.lineas.length > 0 &&
+        firma(local.lineas) !== ultimoGuardado.current[p.clave];
       if (pendienteLocal) continue;
       ultimoGuardado.current[p.clave] = firma(p.lineas);
       carrito.hidratar([p]);
     }
 
-    // Si otra caja cobró o canceló un pedido que tenías en memoria, lo quitamos
+    // Si otra caja cobró o canceló una cuenta que tenías en memoria, la quitamos
     for (const clave of Object.keys(locales)) {
       const local = locales[clave];
       const pendienteLocal =
+        local.lineas.length > 0 &&
         firma(local.lineas) !== ultimoGuardado.current[clave];
       const yaGuardado = !!local.pedidoId;
       const datosPosteriores =
@@ -148,7 +182,7 @@ export default function Venta() {
     }
   }, [abiertos.dataUpdatedAt]);
 
-  // Guarda cambios locales con un pequeño retraso, con el PIN del empleado
+  // Guarda solo los productos que aún no van a cocina
   useEffect(() => {
     if (!negocioId || !empleado) return;
     Object.values(carrito.pedidos).forEach((p) => {
@@ -163,7 +197,7 @@ export default function Venta() {
           });
           ultimoGuardado.current[p.clave] = f;
           lastSaveAt.current = Date.now();
-          if (id && !p.pedidoId) carrito.setPedidoId(p.clave, id);
+          if (id && id !== p.pedidoId) carrito.setPedidoId(p.clave, id);
           qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
           qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
         } catch (e) {
@@ -198,6 +232,7 @@ export default function Venta() {
   );
   const pedido = carrito.activa ? carrito.pedidos[carrito.activa] : null;
   const total = totalPedido(pedido?.lineas ?? []);
+  const sinEnviar = pedido?.lineas.filter((l) => !l.enviada).length ?? 0;
 
   function agregarLinea(p: Producto, carne: Carne | null) {
     const cat = categorias.find((c) => c.id === p.categoria_id);
@@ -216,6 +251,33 @@ export default function Venta() {
     if (!pedido) return;
     if (p.pide_carne) return setPendiente(p);
     agregarLinea(p, null);
+  }
+
+  async function enviarACocina() {
+    if (!pedido || !negocioId || !empleado || sinEnviar === 0) return;
+    setEnviando(true);
+    setError(null);
+    setAviso(null);
+    try {
+      const cred = { id: empleado.id, pin: empleado.pin };
+      clearTimeout(timers.current[pedido.clave]);
+      const id = await guardarPedido(negocioId, pedido, cred);
+      const pedidoId = id ?? pedido.pedidoId;
+      if (!pedidoId) throw new Error("No se pudo crear la cuenta");
+      if (id && id !== pedido.pedidoId) carrito.setPedidoId(pedido.clave, id);
+
+      const r = await enviarComanda(negocioId, pedidoId, cred);
+
+      ultimoGuardado.current[pedido.clave] = firma(pedido.lineas);
+      lastSaveAt.current = Date.now();
+      setAviso(`Comanda #${r.comanda} enviada a cocina`);
+      await qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
+      qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo enviar a cocina");
+    } finally {
+      setEnviando(false);
+    }
   }
 
   async function cobrar(
@@ -238,8 +300,8 @@ export default function Venta() {
       );
 
       carrito.cerrar(pedido.clave);
-      setPendiente(null);
       setCobroAbierto(false);
+      setAviso(null);
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
       qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
 
@@ -287,7 +349,12 @@ export default function Venta() {
         </View>
 
         <View style={{ flexDirection: "row", gap: 8 }}>
-          {empleado?.rol !== "cocinero" && (
+          <BotonBarra
+            texto="Cuentas"
+            icono={<IconReceipt2 size={16} color={tema.texto} />}
+            onPress={() => router.push("/cuentas")}
+          />
+          {!esCocina && (
             <BotonBarra
               texto="Caja"
               icono={<IconClock size={16} color={tema.texto} />}
@@ -379,11 +446,10 @@ export default function Venta() {
                       paddingVertical: 10,
                       paddingHorizontal: 14,
                       borderRadius: 10,
-                      backgroundColor: pressed
-                        ? tema.superficie2
-                        : tema.superficie2,
+                      backgroundColor: tema.superficie2,
                       borderWidth: 1,
                       borderColor: tema.borde,
+                      opacity: pressed ? 0.8 : 1,
                     })}
                   >
                     <Text style={{ color: tema.texto, fontSize: 14 }}>
@@ -396,11 +462,7 @@ export default function Venta() {
                 ))}
                 <Pressable
                   onPress={() => setPendiente(null)}
-                  style={{
-                    paddingVertical: 10,
-                    paddingHorizontal: 14,
-                    borderRadius: 10,
-                  }}
+                  style={{ paddingVertical: 10, paddingHorizontal: 14 }}
                 >
                   <Text style={{ color: tema.textoSec, fontSize: 14 }}>
                     Cancelar
@@ -590,7 +652,7 @@ export default function Venta() {
             {pedido && (
               <Pressable
                 onPress={() => carrito.limpiar()}
-                accessibilityLabel="Limpiar pedido"
+                accessibilityLabel="Limpiar pedido sin enviar"
                 style={{ padding: 6 }}
               >
                 <IconTrash size={18} color={tema.peligro} />
@@ -608,93 +670,22 @@ export default function Venta() {
             )}
 
             {pedido?.lineas.map((l) => (
-              <Animated.View
+              <LineaPedido
                 key={l.key}
-                entering={FadeIn.duration(160)}
-                style={{
-                  padding: 12,
-                  gap: 8,
-                  borderRadius: 14,
-                  backgroundColor: tema.superficie2,
-                  borderLeftWidth: 3,
-                  borderLeftColor: colorHex(l.color),
-                }}
-              >
-                <View
-                  style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-                >
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        color: tema.texto,
-                        fontSize: 14,
-                        fontWeight: "500",
-                      }}
-                    >
-                      {l.nombre}
-                    </Text>
-                    <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-                      ${l.precioUnitario} c/u
-                    </Text>
-                  </View>
-
-                  <BotonQty
-                    tipo="menos"
-                    onPress={() => carrito.cambiarCantidad(l.key, -1)}
-                  />
-                  <Text
-                    style={{
-                      color: tema.texto,
-                      fontSize: 15,
-                      minWidth: 20,
-                      textAlign: "center",
-                    }}
-                  >
-                    {l.cantidad}
-                  </Text>
-                  <BotonQty
-                    tipo="mas"
-                    onPress={() => carrito.cambiarCantidad(l.key, 1)}
-                  />
-                  <Pressable
-                    onPress={() =>
-                      setEditando(editando === l.key ? null : l.key)
-                    }
-                    accessibilityLabel="Agregar comentario"
-                    style={{ padding: 6 }}
-                  >
-                    <IconPencil size={16} color={tema.textoSec} />
-                  </Pressable>
-                </View>
-
-                {editando === l.key ? (
-                  <TextInput
-                    autoFocus
-                    placeholder="Ej. sin cebolla"
-                    placeholderTextColor={tema.textoMuted}
-                    value={l.comentario}
-                    onChangeText={(t) => carrito.comentar(l.key, t)}
-                    onBlur={() => setEditando(null)}
-                    style={{
-                      borderRadius: 10,
-                      padding: 10,
-                      fontSize: 14,
-                      color: tema.texto,
-                      backgroundColor: tema.fondo,
-                      borderWidth: 1,
-                      borderColor: tema.borde,
-                    }}
-                  />
-                ) : l.comentario ? (
-                  <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-                    {l.comentario}
-                  </Text>
-                ) : null}
-              </Animated.View>
+                linea={l}
+                editando={editando === l.key}
+                onMas={() => carrito.cambiarCantidad(l.key, 1)}
+                onMenos={() => carrito.cambiarCantidad(l.key, -1)}
+                onEditar={() => setEditando(editando === l.key ? null : l.key)}
+                onComentar={(t) => carrito.comentar(l.key, t)}
+                onBlur={() => setEditando(null)}
+              />
             ))}
           </ScrollView>
 
+          {aviso && (
+            <Text style={{ color: "#3FB27F", fontSize: 13 }}>{aviso}</Text>
+          )}
           {error && (
             <Text style={{ color: tema.peligro, fontSize: 13 }}>{error}</Text>
           )}
@@ -717,7 +708,43 @@ export default function Venta() {
             </Text>
           </View>
 
-          {puedeCobrar && (
+          {!esCocina && (
+            <Pressable
+              onPress={enviarACocina}
+              disabled={!sinEnviar || enviando}
+              style={({ pressed }) => ({
+                flexDirection: "row",
+                justifyContent: "center",
+                alignItems: "center",
+                gap: 8,
+                paddingVertical: 13,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: sinEnviar ? "#D85A30" : tema.borde,
+                backgroundColor: sinEnviar ? "#D85A3022" : "transparent",
+                opacity: !sinEnviar ? 0.4 : pressed ? 0.85 : 1,
+              })}
+            >
+              {enviando ? (
+                <ActivityIndicator color="#D85A30" />
+              ) : (
+                <>
+                  <IconToolsKitchen2 size={18} color="#D85A30" />
+                  <Text
+                    style={{
+                      color: "#D85A30",
+                      fontSize: 15,
+                      fontWeight: "500",
+                    }}
+                  >
+                    Enviar a cocina{sinEnviar ? ` (${sinEnviar})` : ""}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          )}
+
+          {!esCocina && (
             <Pressable
               onPress={() => setCobroAbierto(true)}
               disabled={!pedido?.lineas.length || cobrando}
@@ -760,6 +787,124 @@ export default function Venta() {
       />
       <ModalTicket ticket={ticket} onClose={() => setTicket(null)} />
     </View>
+  );
+}
+
+function LineaPedido({
+  linea: l,
+  editando,
+  onMas,
+  onMenos,
+  onEditar,
+  onComentar,
+  onBlur,
+}: {
+  linea: Linea;
+  editando: boolean;
+  onMas: () => void;
+  onMenos: () => void;
+  onEditar: () => void;
+  onComentar: (t: string) => void;
+  onBlur: () => void;
+}) {
+  const bloqueada = !!l.enviada;
+
+  return (
+    <Animated.View
+      entering={FadeIn.duration(160)}
+      style={{
+        padding: 12,
+        gap: 8,
+        borderRadius: 14,
+        backgroundColor: tema.superficie2,
+        borderLeftWidth: 3,
+        borderLeftColor: colorHex(l.color),
+        opacity: bloqueada ? 0.85 : 1,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text
+            numberOfLines={1}
+            style={{ color: tema.texto, fontSize: 14, fontWeight: "500" }}
+          >
+            {l.nombre}
+          </Text>
+          <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+            ${l.precioUnitario} c/u
+          </Text>
+        </View>
+
+        {bloqueada ? (
+          <>
+            <Text
+              style={{
+                color: tema.textoSec,
+                fontSize: 14,
+                minWidth: 20,
+                textAlign: "center",
+              }}
+            >
+              {l.cantidad}
+            </Text>
+            <View
+              style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+            >
+              <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+                C-{l.comandaNumero ?? "?"}
+              </Text>
+              <IconLock size={13} color={tema.textoMuted} />
+            </View>
+          </>
+        ) : (
+          <>
+            <BotonQty tipo="menos" onPress={onMenos} />
+            <Text
+              style={{
+                color: tema.texto,
+                fontSize: 15,
+                minWidth: 20,
+                textAlign: "center",
+              }}
+            >
+              {l.cantidad}
+            </Text>
+            <BotonQty tipo="mas" onPress={onMas} />
+            <Pressable
+              onPress={onEditar}
+              accessibilityLabel="Agregar comentario"
+              style={{ padding: 6 }}
+            >
+              <IconPencil size={16} color={tema.textoSec} />
+            </Pressable>
+          </>
+        )}
+      </View>
+
+      {!bloqueada && editando ? (
+        <TextInput
+          autoFocus
+          placeholder="Ej. sin cebolla"
+          placeholderTextColor={tema.textoMuted}
+          value={l.comentario}
+          onChangeText={onComentar}
+          onBlur={onBlur}
+          style={{
+            borderRadius: 10,
+            padding: 10,
+            fontSize: 14,
+            color: tema.texto,
+            backgroundColor: tema.fondo,
+            borderWidth: 1,
+            borderColor: tema.borde,
+          }}
+        />
+      ) : l.comentario ? (
+        <Text style={{ color: tema.textoSec, fontSize: 12 }}>
+          {l.comentario}
+        </Text>
+      ) : null}
+    </Animated.View>
   );
 }
 
@@ -849,13 +994,7 @@ function Mensaje({ texto }: { texto: string }) {
         backgroundColor: tema.fondo,
       }}
     >
-      <Text
-        style={{
-          color: tema.texto,
-          fontSize: 15,
-          textAlign: "center",
-        }}
-      >
+      <Text style={{ color: tema.texto, fontSize: 15, textAlign: "center" }}>
         {texto}
       </Text>
     </View>
