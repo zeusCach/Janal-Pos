@@ -307,26 +307,50 @@ function Tarjeta({
 
       <View style={{ gap: 8 }}>
         {c.items.map((i, idx) => (
-          <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
+          <View
+            key={idx}
+            style={{
+              flexDirection: "row",
+              gap: 10,
+              opacity: i.anulada ? 0.55 : 1,
+            }}
+          >
             <Text
               style={{
                 color: tema.texto,
                 fontSize: 16,
                 fontWeight: "600",
                 minWidth: 30,
+                textDecorationLine: i.anulada ? "line-through" : "none",
               }}
             >
               {i.cantidad}×
             </Text>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ color: tema.texto, fontSize: 15 }}>
+              <Text
+                style={{
+                  color: tema.texto,
+                  fontSize: 15,
+                  textDecorationLine: i.anulada ? "line-through" : "none",
+                }}
+              >
                 {i.nombre}
               </Text>
-              {i.comentario && (
+              {i.anulada ? (
+                <Text
+                  style={{
+                    color: tema.peligro,
+                    fontSize: 12,
+                    fontWeight: "600",
+                  }}
+                >
+                  ANULADO{i.motivo ? ` · ${i.motivo}` : ""}
+                </Text>
+              ) : i.comentario ? (
                 <Text style={{ color: "#E0A030", fontSize: 13 }}>
                   {i.comentario}
                 </Text>
-              )}
+              ) : null}
             </View>
           </View>
         ))}
