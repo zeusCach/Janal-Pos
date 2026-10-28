@@ -79,6 +79,13 @@ export type ResumenTurno = {
   movimientos: Movimiento[];
 };
 
+export type EmpleadoLista = {
+  id: string;
+  nombre: string;
+  rol: Rol;
+  en_turno: boolean;
+};
+
 type RespuestaPin = { ok: boolean; error?: string };
 
 export type ResumenCierre = {
@@ -447,17 +454,31 @@ export async function crearEmpleado(
   return data as RespuestaPin & { empleado_id?: string };
 }
 
-export async function cambiarPin(
+export async function resetearPin(
   negocioId: string,
-  empleado: { id: string; pin: string },
+  dueno: { id: string; pin: string },
+  empleadoId: string,
   pinNuevo: string,
 ): Promise<RespuestaPin> {
-  const { data, error } = await supabase.rpc("cambiar_pin_empleado", {
+  const { data, error } = await supabase.rpc("resetear_pin_empleado", {
     p_negocio: negocioId,
-    p_empleado: empleado.id,
-    p_pin_actual: empleado.pin,
+    p_dueno: dueno.id,
+    p_pin_dueno: dueno.pin,
+    p_empleado: empleadoId,
     p_pin_nuevo: pinNuevo,
   });
   if (error) throw error;
   return data as RespuestaPin;
+}
+
+export async function fetchPersonal(
+  negocioId: string,
+): Promise<EmpleadoLista[]> {
+  const { data, error } = await supabase
+    .from("empleados_publicos")
+    .select("id, nombre, rol, en_turno")
+    .eq("negocio_id", negocioId)
+    .order("nombre");
+  if (error) throw error;
+  return (data ?? []) as EmpleadoLista[];
 }
