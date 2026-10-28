@@ -350,6 +350,11 @@ export default function Venta() {
 
         <View style={{ flexDirection: "row", gap: 8 }}>
           <BotonBarra
+            texto="Cocina"
+            icono={<IconToolsKitchen2 size={16} color={tema.texto} />}
+            onPress={() => router.push("/cocina")}
+          />
+          <BotonBarra
             texto="Cuentas"
             icono={<IconReceipt2 size={16} color={tema.texto} />}
             onPress={() => router.push("/cuentas")}
