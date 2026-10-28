@@ -11,6 +11,7 @@ import {
   type ResumenCierre,
 } from "@/features/empleados/api";
 import { useEmpleado, type Rol } from "@/features/empleados/sesion";
+import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
 import { tema } from "@/theme/tema";
 import { IconLogin, IconLogout } from "@tabler/icons-react-native";
@@ -244,6 +245,7 @@ export default function Acceso() {
   const router = useRouter();
   const qc = useQueryClient();
   const entrar = useEmpleado((s) => s.entrar);
+  const esEscritorio = useEsEscritorio();
 
   const [identificado, setIdentificado] = useState<Identidad | null>(null);
   const [cerrando, setCerrando] = useState<Cierre | null>(null);
@@ -479,10 +481,11 @@ export default function Acceso() {
       {/* Cuerpo: PIN a la izquierda, turnos a la derecha */}
       <View
         style={{
-          flexDirection: "row",
-          gap: 48,
-          marginTop: 32,
-          alignItems: "flex-start",
+          flex: 1,
+          flexDirection: esEscritorio ? "row" : "column",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: esEscritorio ? 96 : 32,
         }}
       >
         <View style={{ width: 320, alignItems: "center", gap: 20 }}>
