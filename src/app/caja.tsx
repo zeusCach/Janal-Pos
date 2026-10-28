@@ -1,4 +1,5 @@
 import { CajaCard } from "@/components/CajaCard";
+import { PersonalPanel } from "@/components/PersonalPanel";
 import { ReporteDia } from "@/components/ReporteDia";
 import { fetchNegocioId } from "@/features/catalogo/api";
 import {
@@ -27,7 +28,7 @@ import {
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 
-type Pestana = "caja" | "reporte";
+type Pestana = "caja" | "reporte" | "personal";
 type Tipo = "retiro" | "gasto";
 
 const money = (n: number) => `$${Math.abs(Number(n)).toFixed(2)}`;
@@ -398,7 +399,7 @@ export default function Caja() {
               padding: 4,
               borderRadius: 12,
               backgroundColor: tema.superficie,
-              width: 260,
+              width: 340,
             }}
           >
             <Pill
@@ -411,13 +412,25 @@ export default function Caja() {
               texto="Reporte del día"
               onPress={() => setPestana("reporte")}
             />
+            <Pill
+              activo={pestana === "personal"}
+              texto="Personal"
+              onPress={() => setPestana("personal")}
+            />
           </View>
         ) : (
           <View style={{ width: 260 }} />
         )}
       </View>
 
-      {esDueno && pestana === "reporte" ? (
+      {esDueno && pestana === "personal" ? (
+        <ScrollView contentContainerStyle={{ padding: 24 }}>
+          <PersonalPanel
+            negocioId={negocioId}
+            dueno={{ id: empleado.id, pin: empleado.pin }}
+          />
+        </ScrollView>
+      ) : esDueno && pestana === "reporte" ? (
         <ScrollView contentContainerStyle={{ padding: 24 }}>
           <ReporteDia
             negocioId={negocioId}
