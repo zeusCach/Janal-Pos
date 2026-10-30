@@ -383,9 +383,6 @@ export default function Acceso() {
           nombre={nombreNegocio.data ?? ""}
           tamano={84}
         />
-        <Text style={{ color: tema.texto, fontSize: 17, fontWeight: "600" }}>
-          {nombreNegocio.data ?? ""}
-        </Text>
         <Text style={{ color: tema.textoSec, fontSize: 14, marginBottom: 6 }}>
           Ingresa tu PIN
         </Text>
@@ -430,10 +427,6 @@ export default function Acceso() {
             Cerrar sesión
           </Text>
         </Pressable>
-
-        <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "600" }}>
-          {nombreNegocio.data ?? ""}
-        </Text>
 
         <Reloj />
       </View>
