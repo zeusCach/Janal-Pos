@@ -53,3 +53,15 @@ export async function fetchMesas(negocioId: string) {
   if (error) throw error;
   return (data ?? []) as Mesa[];
 }
+
+export async function fetchLogoNegocio(
+  negocioId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("negocios")
+    .select("logo_url")
+    .eq("id", negocioId)
+    .single();
+  if (error) throw error;
+  return (data?.logo_url as string | null) ?? null;
+}

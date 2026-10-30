@@ -414,7 +414,7 @@ export default function Caja() {
             />
             <Pill
               activo={pestana === "personal"}
-              texto="Personal"
+              texto="Negocio"
               onPress={() => setPestana("personal")}
             />
           </View>

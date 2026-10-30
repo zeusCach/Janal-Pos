@@ -356,3 +356,21 @@ export async function fetchCuentas(
     } as Cuenta;
   });
 }
+
+export async function pasarACaja(
+  negocioId: string,
+  pedidoId: string,
+  cred: Cred,
+) {
+  const { data, error } = await supabase.rpc("pasar_a_caja_pin", {
+    p_negocio: negocioId,
+    p_empleado: cred.id,
+    p_pin: cred.pin,
+    p_pedido: pedidoId,
+  });
+  if (error) throw error;
+
+  const r = data as { ok: boolean; error?: string };
+  if (!r.ok) throw new Error(r.error ?? "No se pudo pasar la cuenta");
+  return r;
+}
