@@ -4,7 +4,7 @@ import { tema } from "@/theme/tema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 
 const queryClient = new QueryClient();
 
@@ -13,23 +13,44 @@ export default function RootLayout() {
   const empleado = useEmpleado((s) => s.empleado);
   const segments = useSegments();
   const router = useRouter();
+  const { width } = useWindowDimensions();
 
   useEffect(() => {
     if (cargando) return;
-    const grupo = segments[0];
+    const grupo = segments[0] as string | undefined;
     const enLogin = grupo === "login";
     const enAcceso = grupo === "acceso";
+    const enComandero = grupo === "comandero";
+    const esMovil = width < 600;
 
+    // Sin sesión de dueño: login
     if (!session) {
       if (!enLogin) router.replace("/login");
       return;
     }
+
+    // Sesión sin empleado: acceso por PIN
     if (!empleado) {
       if (!enAcceso) router.replace("/acceso");
       return;
     }
-    if (enLogin || enAcceso) router.replace("/");
-  }, [session, empleado, cargando, segments]);
+
+    // Con empleado: el celular vive en el comandero, el resto en la venta
+    if (enLogin || enAcceso) {
+      router.replace(esMovil ? "/comandero" : "/");
+      return;
+    }
+
+    if (
+      esMovil &&
+      !enComandero &&
+      grupo !== "cocina" &&
+      grupo !== "cuentas" &&
+      grupo !== "caja"
+    ) {
+      router.replace("/comandero");
+    }
+  }, [session, empleado, cargando, segments, width]);
 
   if (cargando) {
     return (
@@ -40,7 +61,7 @@ export default function RootLayout() {
           backgroundColor: tema.fondo,
         }}
       >
-        <ActivityIndicator color={tema.texto} />
+        <ActivityIndicator color={tema.textoSec} />
       </View>
     );
   }
