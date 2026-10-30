@@ -34,8 +34,7 @@
         }
       ],
       "expo-sharing",
-      "expo-image-picker",
-      "expo-print"
+      "expo-image-picker"
     ],
     "extra": {
       "eas": {
