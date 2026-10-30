@@ -11,7 +11,7 @@ import {
   type ResumenCierre,
 } from "@/features/empleados/api";
 import { useEmpleado, type Rol } from "@/features/empleados/sesion";
-import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
+import { useEsEscritorio, useEsMovil } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
 import { tema } from "@/theme/tema";
 import { IconLogin, IconLogout } from "@tabler/icons-react-native";
@@ -39,12 +39,10 @@ type Cierre = { id: string; nombre: string; rol: Rol };
 
 function Reloj() {
   const [ahora, setAhora] = useState(new Date());
-
   useEffect(() => {
     const id = setInterval(() => setAhora(new Date()), 15000);
     return () => clearInterval(id);
   }, []);
-
   return (
     <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "500" }}>
       {ahora.toLocaleTimeString("es-MX", {
@@ -119,139 +117,17 @@ function Encabezado({ texto, cantidad }: { texto: string; cantidad?: number }) {
   );
 }
 
-function Stat({
-  etiqueta,
-  valor,
-  color,
-}: {
-  etiqueta: string;
-  valor: string;
-  color?: string;
-}) {
-  return (
-    <View
-      style={{
-        width: 170,
-        padding: 18,
-        gap: 6,
-        borderRadius: 18,
-        backgroundColor: tema.superficie,
-      }}
-    >
-      <Text style={{ color: tema.textoSec, fontSize: 13 }}>{etiqueta}</Text>
-      <Text
-        style={{ color: color ?? tema.texto, fontSize: 22, fontWeight: "600" }}
-      >
-        {valor}
-      </Text>
-    </View>
-  );
-}
-
-function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
-  return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-      <Text style={{ color: tema.textoSec, fontSize: 15 }}>{etiqueta}</Text>
-      <Text style={{ color: tema.texto, fontSize: 15 }}>{valor}</Text>
-    </View>
-  );
-}
-
-function ResumenView({
-  r,
-  onListo,
-}: {
-  r: ResumenCierre;
-  onListo: () => void;
-}) {
-  const dinero = (n?: number) => `$${Number(n ?? 0).toFixed(2)}`;
-  const minutos = r.minutos ?? 0;
-  const horas = `${Math.floor(minutos / 60)} h ${minutos % 60} min`;
-  const esCocina = r.rol === "cocinero";
-
-  return (
-    <Animated.View
-      entering={FadeIn.duration(220)}
-      style={{
-        flex: 1,
-        backgroundColor: tema.fondo,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 28,
-        padding: 32,
-      }}
-    >
-      <Text style={{ color: tema.textoSec, fontSize: 15 }}>Turno cerrado</Text>
-      <Text style={{ color: tema.texto, fontSize: 32, fontWeight: "600" }}>
-        {r.nombre}
-      </Text>
-
-      <View style={{ flexDirection: "row", gap: 16 }}>
-        {!esCocina && <Stat etiqueta="Ventas" valor={String(r.ventas ?? 0)} />}
-        {!esCocina && (
-          <Stat etiqueta="Total vendido" valor={dinero(r.total_vendido)} />
-        )}
-        {!esCocina && (
-          <Stat
-            etiqueta="Propinas"
-            valor={dinero(r.propinas)}
-            color="#3FB27F"
-          />
-        )}
-        <Stat etiqueta="Horas trabajadas" valor={horas} />
-      </View>
-
-      {!esCocina && (
-        <View
-          style={{
-            width: 560,
-            padding: 18,
-            gap: 10,
-            borderRadius: 18,
-            backgroundColor: tema.superficie,
-          }}
-        >
-          <Fila etiqueta="Efectivo" valor={dinero(r.efectivo)} />
-          <Fila etiqueta="Tarjeta" valor={dinero(r.tarjeta)} />
-          <Fila etiqueta="Transferencia" valor={dinero(r.transferencia)} />
-          {!!r.transferidos && (
-            <Fila
-              etiqueta="Pedidos pasados a otro turno"
-              valor={String(r.transferidos)}
-            />
-          )}
-        </View>
-      )}
-
-      <Pressable
-        onPress={onListo}
-        style={{
-          width: 360,
-          padding: 16,
-          borderRadius: 14,
-          alignItems: "center",
-          backgroundColor: tema.acento,
-        }}
-      >
-        <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
-          Listo
-        </Text>
-      </Pressable>
-    </Animated.View>
-  );
-}
-
 export default function Acceso() {
   const router = useRouter();
   const qc = useQueryClient();
   const entrar = useEmpleado((s) => s.entrar);
+  const esMovil = useEsMovil();
   const esEscritorio = useEsEscritorio();
 
   const [identificado, setIdentificado] = useState<Identidad | null>(null);
   const [cerrando, setCerrando] = useState<Cierre | null>(null);
   const [pinCierre, setPinCierre] = useState<string | null>(null);
   const [pendientes, setPendientes] = useState(0);
-  const [resumen, setResumen] = useState<ResumenCierre | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [verificando, setVerificando] = useState(false);
   const [abriendo, setAbriendo] = useState(false);
@@ -274,17 +150,18 @@ export default function Acceso() {
     },
   });
 
+  // En celular no se listan turnos: solo se identifica y se entra
   const lista = useQuery({
     queryKey: ["empleados", negocioId],
     queryFn: () => fetchEmpleados(negocioId!),
-    enabled: !!negocioId,
+    enabled: !!negocioId && !esMovil,
     refetchInterval: 5000,
   });
 
   const caja = useQuery({
     queryKey: ["caja", negocioId],
     queryFn: () => fetchCaja(negocioId!),
-    enabled: !!negocioId,
+    enabled: !!negocioId && !esMovil,
     refetchInterval: 5000,
     select: (d) => ({ abierta: d.abierta }),
   });
@@ -297,7 +174,7 @@ export default function Acceso() {
 
   function entrarAlPos(p: Identidad) {
     entrar({ id: p.id, nombre: p.nombre, rol: p.rol, pin: p.pin });
-    router.replace("/");
+    router.replace(esMovil ? ("/comandero" as never) : "/");
   }
 
   async function identificar(pin: string) {
@@ -317,6 +194,17 @@ export default function Acceso() {
         en_turno: !!r.en_turno,
         pin,
       };
+
+      // Celular: solo entra con turno abierto. Abrir o cerrar turno se hace en caja o en la tableta.
+      if (esMovil) {
+        if (!persona.en_turno) {
+          setError("Tu turno no está abierto. Pide a caja que lo abra.");
+          return;
+        }
+        entrarAlPos(persona);
+        return;
+      }
+
       if (persona.en_turno) {
         entrarAlPos(persona);
         return;
@@ -357,11 +245,12 @@ export default function Acceso() {
     }
   }
 
+  const [resumen, setResumen] = useState<ResumenCierre | null>(null);
+
   function manejarPin(pin: string) {
     return cerrando ? cerrarConPin(pin) : identificar(pin);
   }
 
-  // Tocar una tarjeta en turno: la marca para cerrar. Tocarla otra vez la desmarca.
   function toggleCierre(e: { id: string; nombre: string; rol: Rol }) {
     setError(null);
     setPinCierre(null);
@@ -403,7 +292,6 @@ export default function Acceso() {
         }
         qc.invalidateQueries({ queryKey: ["caja"] });
       }
-
       const t = await registrarTurno(
         negocioId,
         identificado.id,
@@ -414,7 +302,6 @@ export default function Acceso() {
         setError(t.error ?? "No se pudo abrir el turno");
         return;
       }
-
       qc.invalidateQueries({ queryKey: ["empleados"] });
       entrarAlPos({ ...identificado, en_turno: true });
     } catch {
@@ -431,21 +318,76 @@ export default function Acceso() {
   }
 
   if (resumen) {
-    return <ResumenView r={resumen} onListo={() => setResumen(null)} />;
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: tema.fondo,
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 20,
+          padding: 24,
+        }}
+      >
+        <Text style={{ color: tema.textoSec, fontSize: 15 }}>
+          Turno cerrado
+        </Text>
+        <Text style={{ color: tema.texto, fontSize: 28, fontWeight: "600" }}>
+          {resumen.nombre}
+        </Text>
+        <Pressable
+          onPress={() => setResumen(null)}
+          style={{
+            width: "100%",
+            maxWidth: 360,
+            padding: 16,
+            borderRadius: 14,
+            alignItems: "center",
+            backgroundColor: tema.acento,
+          }}
+        >
+          <Text style={{ color: "#fff", fontSize: 16, fontWeight: "500" }}>
+            Listo
+          </Text>
+        </Pressable>
+      </View>
+    );
   }
 
   const esDueno = identificado?.rol === "dueno";
 
+  // ---------- Celular: solo PIN, sin listas ni cierre ----------
+  if (esMovil) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          backgroundColor: tema.fondo,
+          padding: 20,
+          gap: 24,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <Text style={{ color: tema.texto, fontSize: 18, fontWeight: "600" }}>
+          Ingresa tu PIN
+        </Text>
+        <PinPad onCompletar={identificar} error={error} />
+        {verificando && <ActivityIndicator color={tema.textoSec} />}
+      </View>
+    );
+  }
+
+  // ---------- Tableta y escritorio ----------
   return (
     <View
       style={{
         flex: 1,
         backgroundColor: tema.fondo,
-        paddingHorizontal: 40,
+        paddingHorizontal: esEscritorio ? 40 : 24,
         paddingVertical: 20,
       }}
     >
-      {/* Barra superior */}
       <View
         style={{
           flexDirection: "row",
@@ -459,9 +401,10 @@ export default function Acceso() {
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-            borderRadius: 10,
+            paddingVertical: 10,
+            paddingHorizontal: 16,
+            borderRadius: 12,
+            backgroundColor: tema.superficie,
             opacity: pressed ? 0.7 : 1,
           })}
         >
@@ -478,7 +421,6 @@ export default function Acceso() {
         <Reloj />
       </View>
 
-      {/* Cuerpo: PIN a la izquierda, turnos a la derecha */}
       <View
         style={{
           flex: 1,
@@ -515,12 +457,6 @@ export default function Acceso() {
           {identificado ? (
             <Animated.View entering={FadeIn.duration(180)} style={{ gap: 16 }}>
               <Encabezado texto="Confirmar entrada" />
-
-              <TarjetaEmpleado
-                nombre={identificado.nombre}
-                rol={identificado.rol}
-                enTurno={false}
-              />
 
               {esDueno && !cajaAbierta && (
                 <TextInput
@@ -584,7 +520,7 @@ export default function Acceso() {
               <Encabezado
                 texto={
                   cerrando
-                    ? "Escribe tu PIN o toca tu nombre otra vez para cancelar"
+                    ? "Toca tu nombre otra vez para cancelar"
                     : "En turno"
                 }
                 cantidad={cerrando ? undefined : enTurno.length}
@@ -604,14 +540,12 @@ export default function Acceso() {
                     Tienes {pendientes} pedido(s) abierto(s). Pásalos a alguien
                     en turno:
                   </Text>
-
                   {otrosEnTurno.length === 0 && (
                     <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
                       No hay nadie más en turno. Cierra o cobra los pedidos
                       antes de salir.
                     </Text>
                   )}
-
                   {otrosEnTurno.map((e) => (
                     <Pressable
                       key={e.id}

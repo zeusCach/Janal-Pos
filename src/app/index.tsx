@@ -43,6 +43,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -227,8 +228,11 @@ export default function Venta() {
   }, [carrito.pedidos, negocioId, empleado]);
 
   // Atajos de teclado (solo en web/escritorio)
+  // Atajos de teclado: solo en web, donde hay teclado físico
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (Platform.OS !== "web") return;
+    if (typeof window === "undefined" || !window.addEventListener) return;
+
     function onKey(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement)?.tagName;
       const enCampo = tag === "INPUT" || tag === "TEXTAREA";
@@ -259,6 +263,7 @@ export default function Venta() {
         accionesRef.current.producto(Number(e.key) - 1);
       }
     }
+
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);

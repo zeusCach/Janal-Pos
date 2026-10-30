@@ -7,3 +7,8 @@ export function useEsEscritorio() {
   const { width } = useWindowDimensions();
   return width >= UMBRAL_ESCRITORIO;
 }
+
+export function useEsMovil() {
+  const { width } = useWindowDimensions();
+  return width < 600;
+}
