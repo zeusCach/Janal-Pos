@@ -1,6 +1,7 @@
+import { LogoNegocio } from "@/components/LogoNegocio";
 import { PinPad } from "@/components/PinPad";
 import { TarjetaEmpleado } from "@/components/TarjetaEmpleado";
-import { fetchNegocioId } from "@/features/catalogo/api";
+import { fetchLogoNegocio, fetchNegocioId } from "@/features/catalogo/api";
 import {
   abrirCaja,
   cerrarTurnoPin,
@@ -148,6 +149,12 @@ export default function Acceso() {
       if (error) throw error;
       return data.nombre as string;
     },
+  });
+
+  const logo = useQuery({
+    queryKey: ["negocio-logo", negocioId],
+    queryFn: () => fetchLogoNegocio(negocioId!),
+    enabled: !!negocioId,
   });
 
   // En celular no se listan turnos: solo se identifica y se entra
@@ -363,13 +370,23 @@ export default function Acceso() {
         style={{
           flex: 1,
           backgroundColor: tema.fondo,
-          padding: 20,
-          gap: 24,
+          paddingHorizontal: 20,
+          paddingTop: 40,
+          paddingBottom: 24,
           alignItems: "center",
           justifyContent: "center",
+          gap: 18,
         }}
       >
-        <Text style={{ color: tema.texto, fontSize: 18, fontWeight: "600" }}>
+        <LogoNegocio
+          url={logo.data}
+          nombre={nombreNegocio.data ?? ""}
+          tamano={84}
+        />
+        <Text style={{ color: tema.texto, fontSize: 17, fontWeight: "600" }}>
+          {nombreNegocio.data ?? ""}
+        </Text>
+        <Text style={{ color: tema.textoSec, fontSize: 14, marginBottom: 6 }}>
           Ingresa tu PIN
         </Text>
         <PinPad onCompletar={identificar} error={error} />
@@ -431,6 +448,11 @@ export default function Acceso() {
         }}
       >
         <View style={{ width: 320, alignItems: "center", gap: 20 }}>
+          <LogoNegocio
+            url={logo.data}
+            nombre={nombreNegocio.data ?? ""}
+            tamano={88}
+          />
           <View style={{ alignItems: "center", gap: 6 }}>
             <Text
               style={{ color: tema.texto, fontSize: 20, fontWeight: "600" }}
@@ -443,13 +465,11 @@ export default function Acceso() {
               </Text>
             )}
           </View>
-
           <PinPad
             key={cerrando?.id ?? "entrada"}
             onCompletar={manejarPin}
             error={identificado ? null : error}
           />
-
           {verificando && <ActivityIndicator color={tema.textoSec} />}
         </View>
 

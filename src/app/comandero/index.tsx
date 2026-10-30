@@ -1,5 +1,7 @@
+import { LogoNegocio } from "@/components/LogoNegocio";
 import {
     fetchCatalogo,
+    fetchLogoNegocio,
     fetchMesas,
     fetchNegocioId,
 } from "@/features/catalogo/api";
@@ -107,6 +109,26 @@ export default function Comandero() {
 
   const negocio = useQuery({ queryKey: ["negocio"], queryFn: fetchNegocioId });
   const negocioId = negocio.data ?? null;
+
+  const nombreNegocio = useQuery({
+    queryKey: ["negocio-nombre", negocioId],
+    enabled: !!negocioId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("negocios")
+        .select("nombre")
+        .eq("id", negocioId!)
+        .single();
+      if (error) throw error;
+      return data.nombre as string;
+    },
+  });
+
+  const logo = useQuery({
+    queryKey: ["negocio-logo", negocioId],
+    queryFn: () => fetchLogoNegocio(negocioId!),
+    enabled: !!negocioId,
+  });
 
   const catalogo = useQuery({
     queryKey: ["catalogo", negocioId],
@@ -396,16 +418,35 @@ export default function Comandero() {
             paddingVertical: 12,
           }}
         >
-          <View>
-            <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-              Comandando
-            </Text>
-            <Text
-              style={{ color: tema.texto, fontSize: 18, fontWeight: "700" }}
-            >
-              {empleado?.nombre}
-            </Text>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 12,
+              flex: 1,
+            }}
+          >
+            <LogoNegocio
+              url={logo.data}
+              nombre={nombreNegocio.data ?? ""}
+              tamano={44}
+            />
+            <View style={{ flex: 1 }}>
+              <Text
+                numberOfLines={1}
+                style={{ color: tema.textoSec, fontSize: 12 }}
+              >
+                {nombreNegocio.data ?? ""}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{ color: tema.texto, fontSize: 18, fontWeight: "700" }}
+              >
+                {empleado?.nombre}
+              </Text>
+            </View>
           </View>
+
           <Pressable
             onPress={confirmarSalir}
             hitSlop={10}
@@ -421,9 +462,7 @@ export default function Comandero() {
             })}
           >
             <IconLogout size={16} color={tema.textoSec} />
-            <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-              Cerrar sesión
-            </Text>
+            <Text style={{ color: tema.textoSec, fontSize: 14 }}>Salir</Text>
           </Pressable>
         </View>
 
