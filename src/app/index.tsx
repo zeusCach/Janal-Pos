@@ -162,10 +162,12 @@ export default function Venta() {
   }, [params.tipo, params.mesaId, params.mesaNumero]);
 
   // Sincroniza con el servidor sin pisar cambios que aún no se guardan
+  // Sincroniza con el servidor sin pisar cambios que aún no se guardan
   useEffect(() => {
     if (!abiertos.data) return;
     const locales = carrito.pedidos;
     const remotos = new Set(abiertos.data.map((p) => p.clave));
+    const remotosIds = new Set(abiertos.data.map((p) => p.pedidoId));
 
     for (const p of abiertos.data) {
       const local = locales[p.clave];
@@ -174,25 +176,26 @@ export default function Venta() {
         local.lineas.length > 0 &&
         firma(local.lineas) !== ultimoGuardado.current[p.clave];
       if (pendienteLocal) continue;
+      // Si la cuenta ya existe en memoria con otra clave, no la duplicamos
+      const yaLocal = Object.values(locales).some(
+        (l) => l.pedidoId === p.pedidoId && l.clave !== p.clave,
+      );
+      if (yaLocal) continue;
       ultimoGuardado.current[p.clave] = firma(p.lineas);
       carrito.hidratar([p]);
     }
 
-    // Si otra caja cobró o canceló una cuenta que tenías en memoria, la quitamos
+    // Quitamos solo cuentas que ya tienen id en el servidor y ya no están abiertas
     for (const clave of Object.keys(locales)) {
       const local = locales[clave];
+      if (!local.pedidoId) continue;
       const pendienteLocal =
         local.lineas.length > 0 &&
         firma(local.lineas) !== ultimoGuardado.current[clave];
-      const yaGuardado = !!local.pedidoId;
       const datosPosteriores =
         (abiertos.dataUpdatedAt ?? 0) > lastSaveAt.current;
-      if (
-        yaGuardado &&
-        !pendienteLocal &&
-        !remotos.has(clave) &&
-        datosPosteriores
-      ) {
+      const sigueAbierta = remotos.has(clave) || remotosIds.has(local.pedidoId);
+      if (!pendienteLocal && !sigueAbierta && datosPosteriores) {
         carrito.cerrar(clave);
       }
     }
@@ -211,9 +214,17 @@ export default function Venta() {
             id: empleado.id,
             pin: empleado.pin,
           });
-          ultimoGuardado.current[p.clave] = f;
+
+          let clave = p.clave;
+          // Para llevar: la clave local pasa a ser la del servidor, para que coincidan
+          if (id && p.tipo === "llevar" && clave !== `llevar-${id}`) {
+            clave = `llevar-${id}`;
+            carrito.renombrar(p.clave, clave);
+          }
+
+          ultimoGuardado.current[clave] = f;
           lastSaveAt.current = Date.now();
-          if (id && id !== p.pedidoId) carrito.setPedidoId(p.clave, id);
+          if (id && id !== p.pedidoId) carrito.setPedidoId(clave, id);
           qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
           qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
         } catch (e) {
