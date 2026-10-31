@@ -1,18 +1,18 @@
 import { LogoNegocio } from "@/components/LogoNegocio";
 import {
-    fetchCatalogo,
-    fetchLogoNegocio,
-    fetchMesas,
-    fetchNegocioId,
+  fetchCatalogo,
+  fetchLogoNegocio,
+  fetchMesas,
+  fetchNegocioId,
 } from "@/features/catalogo/api";
 import { buscarProductos } from "@/features/catalogo/buscar";
 import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
-    enviarComanda,
-    fetchPedidosAbiertos,
-    guardarPedido,
-    pasarACaja,
+  enviarComanda,
+  fetchPedidosAbiertos,
+  guardarPedido,
+  pasarACaja,
 } from "@/features/pedidos/api";
 import { totalPedido } from "@/features/pedidos/calculos";
 import { useCarrito, type Linea } from "@/features/pedidos/carrito";
@@ -21,28 +21,28 @@ import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
 import { tema } from "@/theme/tema";
 import {
-    IconArrowLeft,
-    IconCash,
-    IconChevronRight,
-    IconLogout,
-    IconMinus,
-    IconPencil,
-    IconPlus,
-    IconShoppingBag,
-    IconToolsKitchen2,
+  IconArrowLeft,
+  IconCash,
+  IconChevronRight,
+  IconLogout,
+  IconMinus,
+  IconPencil,
+  IconPlus,
+  IconShoppingBag,
+  IconToolsKitchen2,
 } from "@tabler/icons-react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    BackHandler,
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -216,21 +216,31 @@ export default function Comandero() {
   }, [abiertos.dataUpdatedAt]);
 
   // Guarda cambios con un pequeño retraso, con el PIN de quien comanda
+  // Guarda cambios con un pequeño retraso, con el PIN de quien comanda
   useEffect(() => {
     if (!negocioId || !empleado || !pedido || bloqueada) return;
     const clave = pedido.clave;
+    const tipoPedido = pedido.tipo;
+    const pedidoSnapshot = pedido;
     const f = firma(pedido.lineas);
     if (ultimoGuardado.current[clave] === f) return;
 
     clearTimeout(timers.current[clave]);
     timers.current[clave] = setTimeout(async () => {
       try {
-        const id = await guardarPedido(negocioId, pedido, {
+        const id = await guardarPedido(negocioId, pedidoSnapshot, {
           id: empleado.id,
           pin: empleado.pin,
         });
-        ultimoGuardado.current[clave] = f;
-        if (id && id !== pedido.pedidoId) carrito.setPedidoId(clave, id);
+        let claveFinal = clave;
+        if (id && tipoPedido === "llevar" && clave !== `llevar-${id}`) {
+          claveFinal = `llevar-${id}`;
+          carrito.renombrar(clave, claveFinal);
+        }
+        ultimoGuardado.current[claveFinal] = f;
+        if (id && id !== pedidoSnapshot.pedidoId) {
+          carrito.setPedidoId(claveFinal, id);
+        }
         qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
         qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
         qc.invalidateQueries({ queryKey: ["atencion", negocioId] });
@@ -270,7 +280,18 @@ export default function Comandero() {
   function elegirLlevar() {
     setMesaSel(null);
     setEsLlevar(true);
-    abrirCuenta("llevar", { tipo: "llevar" });
+    const abiertaRemota = abiertos.data?.find(
+      (p) => p.tipo === "llevar" && p.clave.startsWith("llevar-"),
+    );
+    if (abiertaRemota) {
+      abrirCuenta(abiertaRemota.clave, {
+        tipo: "llevar",
+        clave: abiertaRemota.clave,
+      });
+      return;
+    }
+    const clave = `llevar-nueva-${Date.now()}`;
+    abrirCuenta(clave, { tipo: "llevar", clave });
   }
 
   function agregar(p: Producto, carne: Carne | null) {
@@ -320,17 +341,9 @@ export default function Comandero() {
       const r = await enviarComanda(negocioId, pedidoId, cred);
 
       // Traemos la cuenta del servidor para marcar las líneas como enviadas
-      const nuevas = await fetchPedidosAbiertos(negocioId);
-      const actualizada = nuevas.find((p) => p.clave === pedido.clave);
-      if (actualizada) {
-        ultimoGuardado.current[pedido.clave] = firma(actualizada.lineas);
-        carrito.hidratar([actualizada]);
-      }
-
       setAviso(`Comanda #${r.comanda} enviada a cocina`);
-      qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
+      await qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
-      qc.invalidateQueries({ queryKey: ["atencion", negocioId] });
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo enviar a cocina");
     } finally {
