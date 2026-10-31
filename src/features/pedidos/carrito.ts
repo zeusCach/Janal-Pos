@@ -32,12 +32,18 @@ export const claveMesa = (mesaId: string) => `mesa-${mesaId}`;
 type Estado = {
   pedidos: Record<string, Pedido>;
   activa: string | null;
-  abrir: (p: { tipo: Tipo; mesaId?: string; mesaNumero?: number }) => void;
+  abrir: (p: {
+    tipo: Tipo;
+    mesaId?: string;
+    mesaNumero?: number;
+    clave?: string;
+  }) => void;
   agregar: (linea: Omit<Linea, "key" | "cantidad" | "comentario">) => void;
   cambiarCantidad: (key: string, delta: number) => void;
   comentar: (key: string, texto: string) => void;
   limpiar: () => void;
   cerrar: (clave: string) => void;
+  renombrar: (anterior: string, nueva: string) => void;
   hidratar: (pedidos: Pedido[]) => void;
   setPedidoId: (clave: string, pedidoId: string) => void;
 };
@@ -60,8 +66,12 @@ export const useCarrito = create<Estado>()((set, get) => {
     pedidos: {},
     activa: null,
 
-    abrir: ({ tipo, mesaId, mesaNumero }) => {
-      const clave = tipo === "llevar" ? "llevar" : claveMesa(mesaId!);
+    abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada }) => {
+      const clave =
+        claveForzada ??
+        (tipo === "llevar"
+          ? `llevar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+          : claveMesa(mesaId!));
       set((s) => ({
         activa: clave,
         pedidos: s.pedidos[clave]
@@ -131,6 +141,17 @@ export const useCarrito = create<Estado>()((set, get) => {
       set((s) => {
         const { [clave]: _cerrado, ...resto } = s.pedidos;
         return { pedidos: resto, activa: s.activa === clave ? null : s.activa };
+      }),
+
+    // Cambia la clave de un pedido en memoria (para llevar: de local a la del servidor)
+    renombrar: (anterior, nueva) =>
+      set((s) => {
+        if (anterior === nueva || !s.pedidos[anterior]) return s;
+        const { [anterior]: viejo, ...resto } = s.pedidos;
+        return {
+          pedidos: { ...resto, [nueva]: { ...viejo, clave: nueva } },
+          activa: s.activa === anterior ? nueva : s.activa,
+        };
       }),
 
     hidratar: (lista) =>

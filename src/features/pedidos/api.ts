@@ -274,7 +274,7 @@ export async function fetchPedidosAbiertos(
   if (error) throw error;
 
   return (data ?? []).map((p: any) => ({
-    clave: p.tipo === "mesa" ? `mesa-${p.mesa_id}` : "llevar",
+    clave: p.tipo === "mesa" ? `mesa-${p.mesa_id}` : `llevar-${p.id}`,
     pedidoId: p.id,
     tipo: p.tipo,
     mesaId: p.mesa_id,
