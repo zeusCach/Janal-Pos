@@ -1,4 +1,4 @@
-import type { Ticket } from "@/features/pedidos/api";
+﻿import type { Ticket } from "@/features/pedidos/api";
 import { imprimirHtml } from "@/features/pedidos/imprimir";
 import {
   archivoParaEnvio,
@@ -12,7 +12,7 @@ import {
   IconBrandWhatsapp,
   IconFileTypePdf,
   IconPrinter,
-} from "@tabler/icons-react-native";
+} from "@/theme/iconos";
 import * as Sharing from "expo-sharing";
 import { useState, type ReactNode } from "react";
 import {
@@ -128,8 +128,8 @@ export function ModalTicket({ ticket, onClose }: Props) {
     }
   }
 
-  // Tableta: PDF adjunto con el menú del sistema.
-  // Web: el diálogo de impresión, donde se elige "Guardar como PDF".
+  // Tableta: PDF adjunto con el menÃº del sistema.
+  // Web: el diÃ¡logo de impresiÃ³n, donde se elige "Guardar como PDF".
   async function pdf() {
     if (!ticket) return;
     setAccion("share");
@@ -141,7 +141,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
       }
       const archivo = await archivoParaEnvio(ticket);
       if (!archivo.uri || !(await Sharing.isAvailableAsync())) {
-        setAviso("Compartir no está disponible en este dispositivo");
+        setAviso("Compartir no estÃ¡ disponible en este dispositivo");
         return;
       }
       await Sharing.shareAsync(archivo.uri, {
@@ -160,7 +160,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
     if (!ticket) return;
     const limpio = numero.replace(/\D/g, "");
     if (limpio.length !== 10) {
-      setAviso("Escribe un número de 10 dígitos");
+      setAviso("Escribe un nÃºmero de 10 dÃ­gitos");
       return;
     }
     setAccion("wa");
@@ -176,7 +176,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
       setAviso(
         e instanceof Error
           ? e.message
-          : "No se pudo enviar. Revisa la conexión.",
+          : "No se pudo enviar. Revisa la conexiÃ³n.",
       );
     } finally {
       setAccion(null);
@@ -246,8 +246,8 @@ export function ModalTicket({ ticket, onClose }: Props) {
               }}
             >
               <Fila etiqueta="Pedido" valor={titulo(ticket)} />
-              <Fila etiqueta="Atendió" valor={ticket.atendio ?? "—"} />
-              {ticket.cobro && <Fila etiqueta="Cobró" valor={ticket.cobro} />}
+              <Fila etiqueta="AtendiÃ³" valor={ticket.atendio ?? "â€”"} />
+              {ticket.cobro && <Fila etiqueta="CobrÃ³" valor={ticket.cobro} />}
               <Fila etiqueta="Total" valor={money(ticket.total)} grande />
             </View>
 
@@ -287,7 +287,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <TextInput
                   keyboardType="phone-pad"
-                  placeholder="10 dígitos"
+                  placeholder="10 dÃ­gitos"
                   placeholderTextColor={tema.textoMuted}
                   value={numero}
                   onChangeText={setNumero}
@@ -335,8 +335,8 @@ export function ModalTicket({ ticket, onClose }: Props) {
               </View>
               <Text style={{ color: tema.textoMuted, fontSize: 11 }}>
                 {esWeb
-                  ? "En web se envía el ticket como enlace HTML, válido 7 días."
-                  : "Envía un enlace al PDF, válido 7 días. Para adjuntar el archivo directamente, usa PDF."}
+                  ? "En web se envÃ­a el ticket como enlace HTML, vÃ¡lido 7 dÃ­as."
+                  : "EnvÃ­a un enlace al PDF, vÃ¡lido 7 dÃ­as. Para adjuntar el archivo directamente, usa PDF."}
               </Text>
             </View>
 

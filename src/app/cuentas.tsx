@@ -1,4 +1,4 @@
-import { EstadoSync } from "@/components/EstadoSync";
+﻿import { EstadoSync } from "@/components/EstadoSync";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
 import { fetchNegocioId } from "@/features/catalogo/api";
@@ -15,7 +15,7 @@ import {
 } from "@/features/pedidos/api";
 import type { Pedido } from "@/features/pedidos/carrito";
 import { tema } from "@/theme/tema";
-import { IconArrowLeft, IconCash } from "@tabler/icons-react-native";
+import { IconArrowLeft, IconCash } from "@/theme/iconos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -31,11 +31,11 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 type Tab = "secciones" | "por_cobrar" | "cobradas" | "canceladas";
 
-const MOTIVOS = ["Cliente se retiró", "Error de captura", "Pedido duplicado"];
+const MOTIVOS = ["Cliente se retirÃ³", "Error de captura", "Pedido duplicado"];
 const MOTIVOS_LINEA = [
-  "Cliente lo quitó",
+  "Cliente lo quitÃ³",
   "Error de captura",
-  "No había ingrediente",
+  "No habÃ­a ingrediente",
 ];
 const METODO: Record<string, string> = {
   efectivo: "Efectivo",
@@ -54,7 +54,7 @@ const hora = (iso: string | null) =>
 const titulo = (c: Cuenta) =>
   c.tipo === "mesa" ? `Mesa ${c.mesaNumero}` : "Para llevar";
 
-// Convierte la cuenta en el Pedido que espera cobrarPedido (sin líneas anuladas)
+// Convierte la cuenta en el Pedido que espera cobrarPedido (sin lÃ­neas anuladas)
 function aPedido(c: Cuenta): Pedido {
   return {
     clave: c.tipo === "mesa" ? `mesa-${c.mesaId}` : "llevar",
@@ -356,7 +356,7 @@ export default function Cuentas() {
               >
                 {tab === "por_cobrar"
                   ? "No hay cuentas por cobrar"
-                  : "Sin cuentas en esta sección"}
+                  : "Sin cuentas en esta secciÃ³n"}
               </Text>
             )}
 
@@ -413,7 +413,7 @@ export default function Cuentas() {
                 Selecciona una cuenta
               </Text>
               <Text style={{ color: tema.textoMuted, fontSize: 13 }}>
-                Verás sus productos, comandas y el cobro aquí
+                VerÃ¡s sus productos, comandas y el cobro aquÃ­
               </Text>
             </View>
           ) : (
@@ -514,11 +514,11 @@ function Fila({
 
   const resumen =
     c.estado === "cobrado"
-      ? `Cobrada${c.metodo ? ` · ${METODO[c.metodo] ?? c.metodo}` : ""}`
+      ? `Cobrada${c.metodo ? ` Â· ${METODO[c.metodo] ?? c.metodo}` : ""}`
       : c.estado === "cancelado"
         ? "Cancelada"
         : c.comandas > 0
-          ? `${c.comandas} comanda(s)${c.pendientes > 0 ? ` · ${c.pendientes} sin enviar` : ""}`
+          ? `${c.comandas} comanda(s)${c.pendientes > 0 ? ` Â· ${c.pendientes} sin enviar` : ""}`
           : "Sin comandar";
 
   return (
@@ -650,12 +650,12 @@ function Detalle({
             </Text>
           </View>
           <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-            {c.empleado ? `${c.empleado} · ` : ""}
+            {c.empleado ? `${c.empleado} Â· ` : ""}
             {abierta
               ? `Abierta desde ${hora(c.creadaAt)}`
               : c.estado === "cobrado"
                 ? `Cobrada a las ${hora(c.cobradaAt)}`
-                : `Cancelada · ${hora(c.creadaAt)}`}
+                : `Cancelada Â· ${hora(c.creadaAt)}`}
           </Text>
           {c.estado === "cancelado" && c.motivo && (
             <Text style={{ color: tema.peligro, fontSize: 13 }}>
@@ -809,7 +809,7 @@ function Detalle({
                 }}
               >
                 <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-                  Motivo de la cancelación
+                  Motivo de la cancelaciÃ³n
                 </Text>
                 <View
                   style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
@@ -889,7 +889,7 @@ function Detalle({
                     <Text
                       style={{ color: "#fff", fontSize: 14, fontWeight: "500" }}
                     >
-                      Confirmar cancelación
+                      Confirmar cancelaciÃ³n
                     </Text>
                   </Pressable>
                 </View>
@@ -974,7 +974,7 @@ function ItemLinea({
         }}
       >
         <Text style={{ color: tema.textoSec, fontSize: 14, minWidth: 28 }}>
-          {i.cantidad}×
+          {i.cantidad}Ã—
         </Text>
         <View style={{ flex: 1, gap: 2 }}>
           <Text
@@ -988,7 +988,7 @@ function ItemLinea({
           </Text>
           {i.anulada && (
             <Text style={{ color: tema.peligro, fontSize: 12 }}>
-              Anulada{i.motivoAnulacion ? ` · ${i.motivoAnulacion}` : ""}
+              Anulada{i.motivoAnulacion ? ` Â· ${i.motivoAnulacion}` : ""}
             </Text>
           )}
         </View>

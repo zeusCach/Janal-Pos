@@ -1,9 +1,9 @@
-import { tema } from "@/theme/tema";
+﻿import { tema } from "@/theme/tema";
 import {
   IconArrowsExchange,
   IconCash,
   IconCreditCard,
-} from "@tabler/icons-react-native";
+} from "@/theme/iconos";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,

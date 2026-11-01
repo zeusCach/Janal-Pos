@@ -8,6 +8,13 @@
     "scheme": "janalpos",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#1F2429",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/aea4dba1-edfa-4eb9-a50f-e5997e374e11",
+      "fallbackToCacheTimeout": 0
+    },
     "android": {
       "package": "com.janal.pos",
       "versionCode": 1,
@@ -17,10 +24,7 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false,
-      "permissions": [
-        "android.permission.RECORD_AUDIO"
-      ]
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "output": "static",
@@ -37,7 +41,9 @@
         }
       ],
       "expo-sharing",
-      "expo-image-picker"
+      "expo-image-picker",
+      "expo-image",
+      "expo-web-browser"
     ],
     "extra": {
       "router": {
