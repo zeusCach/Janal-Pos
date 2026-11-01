@@ -1,4 +1,4 @@
-﻿import { CajaCard } from "@/components/CajaCard";
+import { CajaCard } from "@/components/CajaCard";
 import { PersonalPanel } from "@/components/PersonalPanel";
 import { ReporteDia } from "@/components/ReporteDia";
 import { fetchNegocioId } from "@/features/catalogo/api";
@@ -161,7 +161,7 @@ function Movimiento({ m }: { m: MovimientoCaja }) {
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: tema.texto, fontSize: 14 }}>{m.concepto}</Text>
         <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-          {m.tipo === "retiro" ? "Retiro" : "Gasto"} Â· {m.quien}
+          {m.tipo === "retiro" ? "Retiro" : "Gasto"} · {m.quien}
         </Text>
       </View>
       <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "500" }}>
@@ -207,8 +207,8 @@ function FilaCierre({ c }: { c: CierreHistorial }) {
         </Text>
       </View>
       <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-        CerrÃ³ {c.cerrada_por ?? "â€”"} Â· Fondo {money(c.fondo)} Â· Esperado{" "}
-        {money(c.esperado)} Â· Contado {money(c.conteo)}
+        Cerró {c.cerrada_por ?? "â€”"} · Fondo {money(c.fondo)} · Esperado{" "}
+        {money(c.esperado)} · Contado {money(c.conteo)}
       </Text>
     </View>
   );
@@ -295,7 +295,7 @@ export default function Caja() {
       qc.invalidateQueries({ queryKey: ["caja"] });
       qc.invalidateQueries({ queryKey: ["cajaMov"] });
     } catch {
-      setError("Sin conexiÃ³n. Intenta de nuevo.");
+      setError("Sin conexión. Intenta de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -353,7 +353,7 @@ export default function Caja() {
       qc.invalidateQueries({ queryKey: ["caja"] });
       qc.invalidateQueries({ queryKey: ["historialCajas"] });
     } catch {
-      setError("Sin conexiÃ³n. Intenta de nuevo.");
+      setError("Sin conexión. Intenta de nuevo.");
     } finally {
       setBusy(false);
     }
@@ -409,7 +409,7 @@ export default function Caja() {
             />
             <Pill
               activo={pestana === "reporte"}
-              texto="Reporte del dÃ­a"
+              texto="Reporte del día"
               onPress={() => setPestana("reporte")}
             />
             <Pill
@@ -458,7 +458,7 @@ export default function Caja() {
               {!abierta && esDueno && (
                 <Panel
                   titulo="Abrir caja"
-                  hint="Registra el fondo con el que inicia el dÃ­a."
+                  hint="Registra el fondo con el que inicia el día."
                 >
                   <TextInput
                     keyboardType="decimal-pad"
@@ -479,7 +479,7 @@ export default function Caja() {
 
               {!abierta && !esDueno && (
                 <Text style={{ color: tema.textoMuted, fontSize: 15 }}>
-                  La caja estÃ¡ cerrada. El dueÃ±o la abre al iniciar turno.
+                  La caja está cerrada. El dueño la abre al iniciar turno.
                 </Text>
               )}
 
@@ -559,7 +559,7 @@ export default function Caja() {
                   )}
                   {movs.data?.length === 0 && (
                     <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
-                      Sin movimientos todavÃ­a
+                      Sin movimientos todavía
                     </Text>
                   )}
                   <View style={{ gap: 8 }}>
@@ -582,7 +582,7 @@ export default function Caja() {
                   )}
                   {historial.data?.length === 0 && (
                     <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
-                      TodavÃ­a no hay cierres
+                      Todavía no hay cierres
                     </Text>
                   )}
                   <View style={{ gap: 8 }}>

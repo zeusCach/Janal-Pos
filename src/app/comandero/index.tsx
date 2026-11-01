@@ -19,7 +19,6 @@ import { useCarrito, type Linea } from "@/features/pedidos/carrito";
 import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
 import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
-import { tema } from "@/theme/tema";
 import {
   IconArrowLeft,
   IconCash,
@@ -31,6 +30,7 @@ import {
   IconShoppingBag,
   IconToolsKitchen2,
 } from "@/theme/iconos";
+import { tema } from "@/theme/tema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -54,7 +54,7 @@ const ESTADO_COLOR: Record<string, string> = {
 
 type Atencion = Record<string, { porId: string | null; nombre: string }>;
 
-// QuiÃ©n tiene abierta cada mesa
+// Quién tiene abierta cada mesa
 async function fetchAtencion(negocioId: string): Promise<Atencion> {
   const { data, error } = await supabase
     .from("pedidos")
@@ -67,7 +67,7 @@ async function fetchAtencion(negocioId: string): Promise<Atencion> {
   return Object.fromEntries(
     (data ?? []).map((p: any) => [
       p.mesa_id,
-      { porId: p.abierto_por, nombre: p.empleados?.nombre ?? "â€”" },
+      { porId: p.abierto_por, nombre: p.empleados?.nombre ?? "—" },
     ]),
   );
 }
@@ -176,7 +176,7 @@ export default function Comandero() {
   }
 
   function confirmarSalir() {
-    Alert.alert("Cerrar sesiÃ³n", "Â¿Salir de este celular?", [
+    Alert.alert("Cerrar sesión", "¿Salir de este celular?", [
       { text: "Cancelar", style: "cancel" },
       {
         text: "Salir",
@@ -189,7 +189,7 @@ export default function Comandero() {
     ]);
   }
 
-  // BotÃ³n atrÃ¡s de Android: dentro de una cuenta regresa a mesas, en mesas pide confirmar
+  // Botón atrás de Android: dentro de una cuenta regresa a mesas, en mesas pide confirmar
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (vista === "comanda") {
@@ -202,7 +202,7 @@ export default function Comandero() {
     return () => sub.remove();
   }, [vista]);
 
-  // Si otro dispositivo cambiÃ³ la cuenta que estÃ¡s viendo, la actualizamos
+  // Si otro dispositivo cambió la cuenta que estás viendo, la actualizamos
   useEffect(() => {
     if (!abiertos.data || !carrito.activa) return;
     const remota = abiertos.data.find((p) => p.clave === carrito.activa);
@@ -215,8 +215,7 @@ export default function Comandero() {
     carrito.hidratar([remota]);
   }, [abiertos.dataUpdatedAt]);
 
-  // Guarda cambios con un pequeÃ±o retraso, con el PIN de quien comanda
-  // Guarda cambios con un pequeÃ±o retraso, con el PIN de quien comanda
+  // Guarda cambios con un pequeño retraso, con el PIN de quien comanda
   useEffect(() => {
     if (!negocioId || !empleado || !pedido || bloqueada) return;
     const clave = pedido.clave;
@@ -314,10 +313,10 @@ export default function Comandero() {
     agregar(p, null);
   }
 
-  // Quitar la Ãºltima unidad siempre pide confirmaciÃ³n
+  // Quitar la última unidad siempre pide confirmación
   function menos(l: Linea) {
     if (l.cantidad > 1) return carrito.cambiarCantidad(l.key, -1);
-    Alert.alert("Â¿Quitar del pedido?", l.nombre, [
+    Alert.alert("¿Quitar del pedido?", l.nombre, [
       { text: "Cancelar", style: "cancel" },
       {
         text: "Quitar",
@@ -340,7 +339,6 @@ export default function Comandero() {
 
       const r = await enviarComanda(negocioId, pedidoId, cred);
 
-      // Traemos la cuenta del servidor para marcar las lÃ­neas como enviadas
       setAviso(`Comanda #${r.comanda} enviada a cocina`);
       await qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
@@ -365,7 +363,7 @@ export default function Comandero() {
       qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
       qc.invalidateQueries({ queryKey: ["atencion", negocioId] });
       volverAMesas();
-      Alert.alert("Listo", "La cuenta pasÃ³ a caja");
+      Alert.alert("Listo", "La cuenta pasó a caja");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo pasar la cuenta");
     } finally {
@@ -397,7 +395,7 @@ export default function Comandero() {
         }}
       >
         <Text style={{ color: tema.texto, textAlign: "center", fontSize: 15 }}>
-          No se pudo cargar el menÃº. Revisa la conexiÃ³n.
+          No se pudo cargar el menú. Revisa la conexión.
         </Text>
       </View>
     );
@@ -637,7 +635,7 @@ export default function Comandero() {
         </View>
       </View>
 
-      {/* PestaÃ±as: menÃº para agregar, pedido para revisar y enviar */}
+      {/* Pestañas: menú para agregar, pedido para revisar y enviar */}
       <View
         style={{
           flexDirection: "row",
@@ -674,8 +672,8 @@ export default function Comandero() {
                 }}
               >
                 {p === "menu"
-                  ? "MenÃº"
-                  : `Pedido${cuantos ? ` Â· ${cuantos}` : ""}`}
+                  ? "Menú"
+                  : `Pedido${cuantos ? ` · ${cuantos}` : ""}`}
               </Text>
             </Pressable>
           );
@@ -694,14 +692,14 @@ export default function Comandero() {
         >
           <Text style={{ color: tema.peligro, fontSize: 13 }}>
             Esta mesa la atiende {duenaDeMesa?.nombre}. Solo puede modificarla
-            quien la abriÃ³.
+            quien la abrió.
           </Text>
         </View>
       )}
 
       {pestana === "menu" ? (
         <View style={{ flex: 1 }}>
-          {/* CategorÃ­as */}
+          {/* Categorías */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -870,7 +868,7 @@ export default function Comandero() {
               })}
             >
               <Text style={{ color: "#fff", fontSize: 16, fontWeight: "600" }}>
-                {cuantos} producto{cuantos === 1 ? "" : "s"} Â· $
+                {cuantos} producto{cuantos === 1 ? "" : "s"} · $
                 {total.toFixed(2)}
               </Text>
               <View
@@ -907,7 +905,7 @@ export default function Comandero() {
               <Text
                 style={{ color: tema.texto, fontSize: 17, fontWeight: "600" }}
               >
-                Â¿QuÃ© carne para {pendiente.nombre}?
+                ¿Qué carne para {pendiente.nombre}?
               </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {carnes.map((c) => (
@@ -949,7 +947,7 @@ export default function Comandero() {
         </View>
       ) : (
         <View style={{ flex: 1 }}>
-          {/* LÃ­neas del pedido */}
+          {/* Líneas del pedido */}
           <ScrollView
             style={{ flex: 1 }}
             contentContainerStyle={{ padding: 12, gap: 10 }}
@@ -963,7 +961,7 @@ export default function Comandero() {
                   marginTop: 40,
                 }}
               >
-                AÃºn no hay productos. AgrÃ©galos desde el menÃº.
+                Aún no hay productos. Agrégalos desde el menú.
               </Text>
             )}
             {pedido?.lineas.map((l) => (
@@ -1009,7 +1007,7 @@ export default function Comandero() {
               }}
             >
               <Text style={{ color: tema.textoSec, fontSize: 15 }}>
-                Total Â· {cuantos} producto{cuantos === 1 ? "" : "s"}
+                Total · {cuantos} producto{cuantos === 1 ? "" : "s"}
               </Text>
               <Text
                 style={{ color: tema.texto, fontSize: 26, fontWeight: "700" }}
@@ -1109,11 +1107,11 @@ function LineaCard({
             <Text
               style={{ color: tema.texto, fontSize: 18, fontWeight: "700" }}
             >
-              Ã—{l.cantidad}
+              ×{l.cantidad}
             </Text>
             {l.enviada && (
               <Text style={{ color: tema.textoSec, fontSize: 11 }}>
-                En cocina Â· C-{l.comandaNumero ?? "?"}
+                En cocina · C-{l.comandaNumero ?? "?"}
               </Text>
             )}
           </View>

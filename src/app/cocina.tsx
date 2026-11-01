@@ -1,4 +1,4 @@
-﻿import { fetchNegocioId } from "@/features/catalogo/api";
+import { fetchNegocioId } from "@/features/catalogo/api";
 import {
     avanzarComanda,
     fetchComandasActivas,
@@ -22,11 +22,11 @@ import Animated, { FadeIn } from "react-native-reanimated";
 
 const COLUMNAS: { estado: EstadoComanda; titulo: string; color: string }[] = [
   { estado: "pendiente", titulo: "Pendientes", color: "#E5736F" },
-  { estado: "preparando", titulo: "En preparaciÃ³n", color: "#E0A030" },
+  { estado: "preparando", titulo: "En preparación", color: "#E0A030" },
   { estado: "lista", titulo: "Listas", color: "#3FB27F" },
 ];
 
-// QuÃ© sigue para cada comanda y quiÃ©n puede hacerlo
+// Qué sigue para cada comanda y quién puede hacerlo
 const SIGUIENTE: Record<
   Exclude<EstadoComanda, "entregada">,
   { estado: EstadoComanda; texto: string; roles: string[]; color: string }
@@ -171,7 +171,7 @@ export default function Cocina() {
             Sin comandas
           </Text>
           <Text style={{ color: tema.textoMuted, fontSize: 13 }}>
-            AquÃ­ aparecen las comandas al enviarlas desde Venta
+            Aquí aparecen las comandas al enviarlas desde Venta
           </Text>
         </View>
       )}
@@ -239,7 +239,7 @@ export default function Cocina() {
                         padding: 4,
                       }}
                     >
-                      Nada aquÃ­
+                      Nada aquí
                     </Text>
                   )}
                 </ScrollView>
@@ -324,7 +324,7 @@ function Tarjeta({
                 textDecorationLine: i.anulada ? "line-through" : "none",
               }}
             >
-              {i.cantidad}Ã—
+              {i.cantidad}×
             </Text>
             <View style={{ flex: 1, gap: 2 }}>
               <Text
@@ -344,7 +344,7 @@ function Tarjeta({
                     fontWeight: "600",
                   }}
                 >
-                  ANULADO{i.motivo ? ` Â· ${i.motivo}` : ""}
+                  ANULADO{i.motivo ? ` · ${i.motivo}` : ""}
                 </Text>
               ) : i.comentario ? (
                 <Text style={{ color: "#E0A030", fontSize: 13 }}>

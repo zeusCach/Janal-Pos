@@ -1,4 +1,4 @@
-﻿import { LogoNegocio } from "@/components/LogoNegocio";
+import { LogoNegocio } from "@/components/LogoNegocio";
 import { PinPad } from "@/components/PinPad";
 import { TarjetaEmpleado } from "@/components/TarjetaEmpleado";
 import { fetchLogoNegocio, fetchNegocioId } from "@/features/catalogo/api";
@@ -205,7 +205,7 @@ export default function Acceso() {
       // Celular: solo entra con turno abierto. Abrir o cerrar turno se hace en caja o en la tableta.
       if (esMovil) {
         if (!persona.en_turno) {
-          setError("Tu turno no estÃ¡ abierto. Pide a caja que lo abra.");
+          setError("Tu turno no está abierto. Pide a caja que lo abra.");
           return;
         }
         entrarAlPos(persona);
@@ -218,7 +218,7 @@ export default function Acceso() {
       }
       setIdentificado(persona);
     } catch {
-      setError("No se pudo verificar. Revisa la conexiÃ³n.");
+      setError("No se pudo verificar. Revisa la conexión.");
     } finally {
       setVerificando(false);
     }
@@ -246,7 +246,7 @@ export default function Acceso() {
       qc.invalidateQueries({ queryKey: ["turno"] });
       qc.invalidateQueries({ queryKey: ["abiertos"] });
     } catch {
-      setError("No se pudo cerrar el turno. Revisa la conexiÃ³n.");
+      setError("No se pudo cerrar el turno. Revisa la conexión.");
     } finally {
       setVerificando(false);
     }
@@ -312,7 +312,7 @@ export default function Acceso() {
       qc.invalidateQueries({ queryKey: ["empleados"] });
       entrarAlPos({ ...identificado, en_turno: true });
     } catch {
-      setError("Sin conexiÃ³n. Intenta de nuevo.");
+      setError("Sin conexión. Intenta de nuevo.");
     } finally {
       setAbriendo(false);
     }
@@ -424,7 +424,7 @@ export default function Acceso() {
         >
           <IconLogout size={16} color={tema.textoSec} />
           <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-            Cerrar sesiÃ³n
+            Cerrar sesión
           </Text>
         </Pressable>
 
@@ -492,7 +492,7 @@ export default function Acceso() {
 
               {!esDueno && !cajaAbierta && (
                 <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
-                  La caja estÃ¡ cerrada. El dueÃ±o la abre al iniciar turno.
+                  La caja está cerrada. El dueño la abre al iniciar turno.
                 </Text>
               )}
 
@@ -550,12 +550,12 @@ export default function Acceso() {
                   }}
                 >
                   <Text style={{ color: tema.peligro, fontSize: 14 }}>
-                    Tienes {pendientes} pedido(s) abierto(s). PÃ¡salos a alguien
+                    Tienes {pendientes} pedido(s) abierto(s). Pásalos a alguien
                     en turno:
                   </Text>
                   {otrosEnTurno.length === 0 && (
                     <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
-                      No hay nadie mÃ¡s en turno. Cierra o cobra los pedidos
+                      No hay nadie más en turno. Cierra o cobra los pedidos
                       antes de salir.
                     </Text>
                   )}
@@ -589,7 +589,7 @@ export default function Acceso() {
 
               {!lista.isLoading && enTurno.length === 0 && (
                 <Text style={{ color: tema.textoMuted, fontSize: 15 }}>
-                  Nadie estÃ¡ en turno. Ingresa tu PIN para abrir turno.
+                  Nadie está en turno. Ingresa tu PIN para abrir turno.
                 </Text>
               )}
 
