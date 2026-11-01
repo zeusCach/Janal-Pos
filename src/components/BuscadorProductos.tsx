@@ -1,5 +1,5 @@
-import { tema } from "@/theme/tema";
-import { IconSearch, IconX } from "@tabler/icons-react-native";
+﻿import { tema } from "@/theme/tema";
+import { IconSearch, IconX } from "@/theme/iconos";
 import { useEffect, useRef } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 
@@ -10,7 +10,7 @@ type Props = {
   autoFocus?: boolean;
 };
 
-// Campo de búsqueda con atajo visible. Se abre con "/" y se cierra con Esc.
+// Campo de bÃºsqueda con atajo visible. Se abre con "/" y se cierra con Esc.
 export function BuscadorProductos({
   valor,
   onChange,
@@ -44,7 +44,7 @@ export function BuscadorProductos({
         ref={ref as any}
         value={valor}
         onChangeText={onChange}
-        placeholder="Buscar producto o categoría"
+        placeholder="Buscar producto o categorÃ­a"
         placeholderTextColor={tema.textoMuted}
         style={
           {

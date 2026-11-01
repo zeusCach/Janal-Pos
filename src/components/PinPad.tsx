@@ -1,5 +1,5 @@
-import { tema } from "@/theme/tema";
-import { IconBackspace } from "@tabler/icons-react-native";
+﻿import { tema } from "@/theme/tema";
+import { IconBackspace } from "@/theme/iconos";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 

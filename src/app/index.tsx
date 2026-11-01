@@ -1,4 +1,4 @@
-import { BuscadorProductos } from "@/components/BuscadorProductos";
+﻿import { BuscadorProductos } from "@/components/BuscadorProductos";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
 import { BotonAtajo, VentaEscritorio } from "@/components/VentaEscritorio";
@@ -37,7 +37,7 @@ import {
   IconShoppingBag,
   IconToolsKitchen2,
   IconTrash,
-} from "@tabler/icons-react-native";
+} from "@/theme/iconos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -59,7 +59,7 @@ const ESTADO_COLOR: Record<string, string> = {
 };
 
 const ROL_TEXTO: Record<string, string> = {
-  dueno: "Dueño",
+  dueno: "DueÃ±o",
   servicio: "Servicio",
   cocinero: "Cocina",
 };
@@ -161,8 +161,8 @@ export default function Venta() {
     });
   }, [params.tipo, params.mesaId, params.mesaNumero]);
 
-  // Sincroniza con el servidor sin pisar cambios que aún no se guardan
-  // Sincroniza con el servidor sin pisar cambios que aún no se guardan
+  // Sincroniza con el servidor sin pisar cambios que aÃºn no se guardan
+  // Sincroniza con el servidor sin pisar cambios que aÃºn no se guardan
   useEffect(() => {
     if (!abiertos.data) return;
     const locales = carrito.pedidos;
@@ -185,7 +185,7 @@ export default function Venta() {
       carrito.hidratar([p]);
     }
 
-    // Quitamos solo cuentas que ya tienen id en el servidor y ya no están abiertas
+    // Quitamos solo cuentas que ya tienen id en el servidor y ya no estÃ¡n abiertas
     for (const clave of Object.keys(locales)) {
       const local = locales[clave];
       if (!local.pedidoId) continue;
@@ -201,7 +201,7 @@ export default function Venta() {
     }
   }, [abiertos.dataUpdatedAt]);
 
-  // Guarda solo los productos que aún no van a cocina
+  // Guarda solo los productos que aÃºn no van a cocina
   useEffect(() => {
     if (!negocioId || !empleado) return;
     Object.values(carrito.pedidos).forEach((p) => {
@@ -231,7 +231,7 @@ export default function Venta() {
           setError(
             e instanceof Error
               ? e.message
-              : "No se pudo guardar el pedido. Revisa la conexión.",
+              : "No se pudo guardar el pedido. Revisa la conexiÃ³n.",
           );
         }
       }, 400);
@@ -239,7 +239,7 @@ export default function Venta() {
   }, [carrito.pedidos, negocioId, empleado]);
 
   // Atajos de teclado (solo en web/escritorio)
-  // Atajos de teclado: solo en web, donde hay teclado físico
+  // Atajos de teclado: solo en web, donde hay teclado fÃ­sico
   useEffect(() => {
     if (Platform.OS !== "web") return;
     if (typeof window === "undefined" || !window.addEventListener) return;
@@ -289,7 +289,7 @@ export default function Venta() {
   }
   if (catalogo.error || mesas.error) {
     return (
-      <Mensaje texto="No se pudo cargar el catálogo. Revisa la conexión." />
+      <Mensaje texto="No se pudo cargar el catÃ¡logo. Revisa la conexiÃ³n." />
     );
   }
 
@@ -430,7 +430,7 @@ export default function Venta() {
         </Text>
         {empleado && (
           <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-            {empleado.nombre} · {ROL_TEXTO[empleado.rol] ?? empleado.rol}
+            {empleado.nombre} Â· {ROL_TEXTO[empleado.rol] ?? empleado.rol}
           </Text>
         )}
       </View>
@@ -543,7 +543,7 @@ export default function Venta() {
           }}
         >
           <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "500" }}>
-            ¿Qué carne para {pendiente.nombre}?
+            Â¿QuÃ© carne para {pendiente.nombre}?
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {carnes.map((c) => (
@@ -825,7 +825,7 @@ export default function Venta() {
           <BotonAtajo
             texto={
               enviando
-                ? "Enviando…"
+                ? "Enviandoâ€¦"
                 : `Enviar a cocina${sinEnviar ? ` (${sinEnviar})` : ""}`
             }
             atajo="F3"
@@ -834,7 +834,7 @@ export default function Venta() {
             disabled={!sinEnviar || enviando}
           />
           <BotonAtajo
-            texto={cobrando ? "Cobrando…" : "Cobrar"}
+            texto={cobrando ? "Cobrandoâ€¦" : "Cobrar"}
             atajo="F2"
             color={tema.acento}
             onPress={() => setCobroAbierto(true)}
@@ -978,10 +978,10 @@ function LineaPedido({
             textDecorationLine: "line-through",
           }}
         >
-          {l.cantidad}× {l.nombre}
+          {l.cantidad}Ã— {l.nombre}
         </Text>
         <Text style={{ color: tema.peligro, fontSize: 12 }}>
-          Anulada{l.motivoAnulacion ? ` · ${l.motivoAnulacion}` : ""}
+          Anulada{l.motivoAnulacion ? ` Â· ${l.motivoAnulacion}` : ""}
         </Text>
       </Animated.View>
     );

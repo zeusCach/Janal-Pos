@@ -1,9 +1,4 @@
-import {
-    IconBurger,
-    IconCircle,
-    IconFlame,
-    IconMeat,
-} from "@tabler/icons-react-native";
+import { IconBurger, IconCircle, IconFlame, IconMeat } from "@/theme/iconos";
 
 const HEX: Record<string, string> = {
   "c-coral": "#D85A30",

@@ -1,5 +1,7 @@
+import { AvisoActualizacion } from "@/components/AvisoActualizacion";
 import { useSesion } from "@/features/auth/useSesion";
 import { useEmpleado } from "@/features/empleados/sesion";
+import { useActualizacion } from "@/hooks/useActualizacion";
 import { tema } from "@/theme/tema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -14,6 +16,7 @@ export default function RootLayout() {
   const segments = useSegments();
   const router = useRouter();
   const { width } = useWindowDimensions();
+  const actualizacion = useActualizacion();
 
   useEffect(() => {
     if (cargando) return;
@@ -74,6 +77,12 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: tema.fondo },
         }}
       />
+      {actualizacion.disponible && (
+        <AvisoActualizacion
+          onActualizar={actualizacion.aplicar}
+          onCerrar={actualizacion.descartar}
+        />
+      )}
     </QueryClientProvider>
   );
 }
