@@ -1,4 +1,5 @@
-﻿import { LogoNegocio } from "@/components/LogoNegocio";
+﻿import { ListaLlevar } from "@/components/ListaLlevar";
+import { LogoNegocio } from "@/components/LogoNegocio";
 import {
   fetchCatalogo,
   fetchLogoNegocio,
@@ -10,6 +11,7 @@ import type { Carne, Mesa, Producto } from "@/features/catalogo/tipos";
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
   enviarComanda,
+  fetchLlevarAbiertos,
   fetchPedidosAbiertos,
   guardarPedido,
   pasarACaja,
@@ -104,6 +106,12 @@ export default function Comandero() {
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
+  const [pidiendoNombre, setPidiendoNombre] = useState(false);
+  const [nombreNuevo, setNombreNuevo] = useState("");
+  const [nombreClienteActivo, setNombreClienteActivo] = useState<string | null>(
+    null,
+  );
+
   const ultimoGuardado = useRef<Record<string, string>>({});
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
@@ -145,10 +153,18 @@ export default function Comandero() {
     queryFn: () => fetchPedidosAbiertos(negocioId!),
     enabled: !!negocioId,
   });
+
   const atencion = useQuery({
     queryKey: ["atencion", negocioId],
     queryFn: () => fetchAtencion(negocioId!),
     enabled: !!negocioId,
+  });
+
+  const llevarAbiertos = useQuery({
+    queryKey: ["llevar-abiertos", negocioId],
+    queryFn: () => fetchLlevarAbiertos(negocioId!),
+    enabled: !!negocioId,
+    refetchInterval: 15000,
   });
 
   useRealtimeNegocio(negocioId);
@@ -227,10 +243,12 @@ export default function Comandero() {
     clearTimeout(timers.current[clave]);
     timers.current[clave] = setTimeout(async () => {
       try {
-        const id = await guardarPedido(negocioId, pedidoSnapshot, {
-          id: empleado.id,
-          pin: empleado.pin,
-        });
+        const id = await guardarPedido(
+          negocioId,
+          pedidoSnapshot,
+          { id: empleado.id, pin: empleado.pin },
+          !pedidoSnapshot.pedidoId ? nombreClienteActivo : null,
+        );
         let claveFinal = clave;
         if (id && tipoPedido === "llevar" && clave !== `llevar-${id}`) {
           claveFinal = `llevar-${id}`;
@@ -248,6 +266,14 @@ export default function Comandero() {
       }
     }, 400);
   }, [carrito.pedidos, negocioId, empleado, bloqueada]);
+
+  function crearLlevar() {
+    const clave = `llevar-nueva-${Date.now()}`;
+    setPidiendoNombre(false);
+    carrito.abrir({ tipo: "llevar", clave });
+    setNombreClienteActivo(nombreNuevo.trim() || null);
+    abrirCuenta(clave, { tipo: "llevar", clave });
+  }
 
   function abrirCuenta(
     clave: string,
@@ -279,18 +305,8 @@ export default function Comandero() {
   function elegirLlevar() {
     setMesaSel(null);
     setEsLlevar(true);
-    const abiertaRemota = abiertos.data?.find(
-      (p) => p.tipo === "llevar" && p.clave.startsWith("llevar-"),
-    );
-    if (abiertaRemota) {
-      abrirCuenta(abiertaRemota.clave, {
-        tipo: "llevar",
-        clave: abiertaRemota.clave,
-      });
-      return;
-    }
-    const clave = `llevar-nueva-${Date.now()}`;
-    abrirCuenta(clave, { tipo: "llevar", clave });
+    setNombreNuevo("");
+    setPidiendoNombre(true);
   }
 
   function agregar(p: Producto, carne: Carne | null) {
@@ -511,6 +527,96 @@ export default function Comandero() {
             </View>
             <IconChevronRight size={20} color={tema.textoSec} />
           </Pressable>
+
+          {pidiendoNombre && (
+            <View
+              style={{
+                gap: 14,
+                padding: 18,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: "#3B8F7A",
+                backgroundColor: tema.superficie,
+              }}
+            >
+              <Text
+                style={{ color: tema.texto, fontSize: 16, fontWeight: "600" }}
+              >
+                ¿A nombre de quién?
+              </Text>
+              <Text style={{ color: tema.textoSec, fontSize: 13 }}>
+                Opcional. Sirve para identificar el pedido en la lista.
+              </Text>
+
+              <TextInput
+                autoFocus
+                value={nombreNuevo}
+                onChangeText={setNombreNuevo}
+                placeholder="Nombre del cliente"
+                placeholderTextColor={tema.textoMuted}
+                onSubmitEditing={crearLlevar}
+                returnKeyType="done"
+                style={{
+                  height: 48,
+                  paddingHorizontal: 14,
+                  borderRadius: 12,
+                  fontSize: 16,
+                  color: tema.texto,
+                  backgroundColor: tema.fondo,
+                  borderWidth: 1,
+                  borderColor: tema.borde,
+                }}
+              />
+
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <Pressable
+                  onPress={() => setPidiendoNombre(false)}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    alignItems: "center",
+                    paddingVertical: 14,
+                    borderRadius: 14,
+                    borderWidth: 1,
+                    borderColor: tema.borde,
+                    opacity: pressed ? 0.7 : 1,
+                  })}
+                >
+                  <Text style={{ color: tema.textoSec, fontSize: 15 }}>
+                    Cancelar
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={crearLlevar}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    alignItems: "center",
+                    paddingVertical: 14,
+                    borderRadius: 14,
+                    backgroundColor: "#3B8F7A",
+                    opacity: pressed ? 0.9 : 1,
+                  })}
+                >
+                  <Text
+                    style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}
+                  >
+                    Crear cuenta
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+
+          <ListaLlevar
+            cuentas={llevarAbiertos.data ?? []}
+            ahora={Date.now()}
+            onElegir={(c) =>
+              abrirCuenta(c.pedidoClave, {
+                tipo: "llevar",
+                clave: c.pedidoClave,
+              })
+            }
+          />
 
           <View style={{ gap: 12 }}>
             <Text

@@ -25,6 +25,8 @@ export type Pedido = {
   mesaId: string | null;
   mesaNumero: number | null;
   lineas: Linea[];
+  nombreCliente?: string | null;
+  folio?: number | null;
 };
 
 export const claveMesa = (mesaId: string) => `mesa-${mesaId}`;
@@ -84,6 +86,8 @@ export const useCarrito = create<Estado>()((set, get) => {
                 tipo,
                 mesaId: mesaId ?? null,
                 mesaNumero: mesaNumero ?? null,
+                nombreCliente: null,
+                folio: null,
                 lineas: [],
               },
             },
