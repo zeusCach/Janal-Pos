@@ -4,7 +4,7 @@
     "slug": "janal-pos",
     "version": "0.2.0",
     "orientation": "default",
-    "icon": "./assets/images/janal-icon.png",
+    "icon": "./assets/images/janal-logo.png",
     "scheme": "janalpos",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#1F2429",
