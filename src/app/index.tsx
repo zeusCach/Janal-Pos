@@ -24,7 +24,6 @@ import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
 import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
-import { tema } from "@/theme/tema";
 import {
   IconCash,
   IconClock,
@@ -38,6 +37,7 @@ import {
   IconToolsKitchen2,
   IconTrash,
 } from "@/theme/iconos";
+import { tema } from "@/theme/tema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -228,6 +228,7 @@ export default function Venta() {
           qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
           qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
         } catch (e) {
+          console.log("GUARDAR_PEDIDO_ERROR", JSON.stringify(e));
           setError(
             e instanceof Error
               ? e.message

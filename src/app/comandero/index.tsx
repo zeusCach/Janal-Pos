@@ -31,6 +31,7 @@ import {
   IconPlus,
   IconShoppingBag,
   IconToolsKitchen2,
+  IconX,
 } from "@/theme/iconos";
 import { tema } from "@/theme/tema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -998,7 +999,9 @@ export default function Comandero() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                padding: 18,
+                maxHeight: "60%",
+                paddingTop: 18,
+                paddingHorizontal: 18,
                 paddingBottom: insets.bottom + 18,
                 gap: 14,
                 borderTopLeftRadius: 22,
@@ -1008,46 +1011,59 @@ export default function Comandero() {
                 backgroundColor: tema.superficie,
               }}
             >
-              <Text
-                style={{ color: tema.texto, fontSize: 17, fontWeight: "600" }}
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                }}
               >
-                ¿Qué carne para {pendiente.nombre}?
-              </Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Text
+                  style={{
+                    color: tema.texto,
+                    fontSize: 17,
+                    fontWeight: "600",
+                    flex: 1,
+                  }}
+                >
+                  ¿Qué carne para {pendiente.nombre}?
+                </Text>
+                <Pressable
+                  onPress={() => setPendiente(null)}
+                  hitSlop={10}
+                  style={{ padding: 6 }}
+                >
+                  <IconX size={20} color={tema.textoSec} />
+                </Pressable>
+              </View>
+
+              <ScrollView contentContainerStyle={{ gap: 8 }}>
                 {carnes.map((c) => (
                   <Pressable
                     key={c.id}
                     onPress={() => agregar(pendiente, c)}
                     style={({ pressed }) => ({
-                      minHeight: 52,
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      minHeight: 56,
                       paddingHorizontal: 16,
-                      justifyContent: "center",
                       borderRadius: 14,
                       backgroundColor: tema.superficie2,
                       opacity: pressed ? 0.8 : 1,
                     })}
                   >
-                    <Text style={{ color: tema.texto, fontSize: 15 }}>
+                    <Text style={{ color: tema.texto, fontSize: 16 }}>
                       {c.nombre}
-                      {Number(c.precio_extra) > 0
-                        ? `  +$${Number(c.precio_extra)}`
-                        : ""}
                     </Text>
+                    {Number(c.precio_extra) > 0 && (
+                      <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                        +${Number(c.precio_extra)}
+                      </Text>
+                    )}
                   </Pressable>
                 ))}
-              </View>
-              <Pressable
-                onPress={() => setPendiente(null)}
-                style={{
-                  minHeight: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <Text style={{ color: tema.textoSec, fontSize: 15 }}>
-                  Cancelar
-                </Text>
-              </Pressable>
+              </ScrollView>
             </View>
           )}
         </View>

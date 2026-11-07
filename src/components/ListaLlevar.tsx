@@ -1,5 +1,5 @@
 import { tema } from "@/theme/tema";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
 export type LlevarAbierto = {
   id: string;
@@ -40,47 +40,57 @@ export function ListaLlevar({ cuentas, ahora, onElegir }: Props) {
         PARA LLEVAR ABIERTOS ({cuentas.length})
       </Text>
 
-      {cuentas.map((c) => {
-        const min = Math.max(
-          0,
-          Math.floor((ahora - new Date(c.creadaAt).getTime()) / 60000),
-        );
-        const color = colorTiempo(min);
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 10, paddingRight: 16 }}
+      >
+        {cuentas.map((c) => {
+          const min = Math.max(
+            0,
+            Math.floor((ahora - new Date(c.creadaAt).getTime()) / 60000),
+          );
+          const color = colorTiempo(min);
 
-        return (
-          <Pressable
-            key={c.id}
-            onPress={() => onElegir(c)}
-            style={({ pressed }) => ({
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 12,
-              padding: 14,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: tema.borde,
-              borderLeftWidth: 5,
-              borderLeftColor: color,
-              backgroundColor: tema.superficie,
-              opacity: pressed ? 0.85 : 1,
-            })}
-          >
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text
-                style={{ color: tema.texto, fontSize: 15, fontWeight: "600" }}
-              >
-                #{c.folio} · {c.nombre ?? "Sin nombre"}
-              </Text>
-              <Text style={{ color, fontSize: 12 }}>{min} min esperando</Text>
-            </View>
-            <Text
-              style={{ color: tema.texto, fontSize: 15, fontWeight: "600" }}
+          return (
+            <Pressable
+              key={c.id}
+              onPress={() => onElegir(c)}
+              style={({ pressed }) => ({
+                width: 150,
+                padding: 12,
+                gap: 6,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: tema.borde,
+                borderTopWidth: 4,
+                borderTopColor: color,
+                backgroundColor: tema.superficie,
+                opacity: pressed ? 0.85 : 1,
+              })}
             >
-              {money(c.total)}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <Text
+                numberOfLines={1}
+                style={{ color: tema.texto, fontSize: 14, fontWeight: "600" }}
+              >
+                #{c.folio}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={{ color: tema.textoSec, fontSize: 13 }}
+              >
+                {c.nombre ?? "Sin nombre"}
+              </Text>
+              <Text
+                style={{ color: tema.texto, fontSize: 15, fontWeight: "700" }}
+              >
+                {money(c.total)}
+              </Text>
+              <Text style={{ color, fontSize: 11 }}>{min} min</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
