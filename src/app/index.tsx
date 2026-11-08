@@ -1,6 +1,7 @@
 import { BuscadorProductos } from "@/components/BuscadorProductos";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
+import { RielNavegacion } from "@/components/RielNavegacion";
 import { BotonAtajo, VentaEscritorio } from "@/components/VentaEscritorio";
 import {
   fetchCatalogo,
@@ -26,13 +27,10 @@ import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
 import {
   IconCash,
-  IconClock,
   IconLock,
-  IconLogout,
   IconMinus,
   IconPencil,
   IconPlus,
-  IconReceipt2,
   IconShoppingBag,
   IconToolsKitchen2,
   IconTrash,
@@ -435,34 +433,6 @@ export default function Venta() {
           </Text>
         )}
       </View>
-
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <BotonBarra
-          texto="Cocina"
-          icono={<IconToolsKitchen2 size={16} color={tema.texto} />}
-          onPress={() => router.push("/cocina")}
-        />
-        <BotonBarra
-          texto="Cuentas"
-          icono={<IconReceipt2 size={16} color={tema.texto} />}
-          onPress={() => router.push("/cuentas")}
-        />
-        {!esCocina && (
-          <BotonBarra
-            texto="Caja"
-            icono={<IconClock size={16} color={tema.texto} />}
-            onPress={() => router.push("/caja")}
-          />
-        )}
-        <BotonBarra
-          texto="Salir"
-          icono={<IconLogout size={16} color={tema.texto} />}
-          onPress={() => {
-            salir();
-            router.replace("/acceso");
-          }}
-        />
-      </View>
     </View>
   );
 
@@ -826,7 +796,7 @@ export default function Venta() {
           <BotonAtajo
             texto={
               enviando
-                ? "Enviandoâ€¦"
+                ? "Enviando…"
                 : `Enviar a cocina${sinEnviar ? ` (${sinEnviar})` : ""}`
             }
             atajo="F3"
@@ -835,7 +805,7 @@ export default function Venta() {
             disabled={!sinEnviar || enviando}
           />
           <BotonAtajo
-            texto={cobrando ? "Cobrandoâ€¦" : "Cobrar"}
+            texto={cobrando ? "Cobrando…" : "Cobrar"}
             atajo="F2"
             color={tema.acento}
             onPress={() => setCobroAbierto(true)}
@@ -909,10 +879,9 @@ export default function Venta() {
     </View>
   );
 
-  return (
-    <View style={{ flex: 1, backgroundColor: tema.fondo }}>
+  const contenido = (
+    <View style={{ flex: 1 }}>
       {barra}
-
       {esEscritorio ? (
         <VentaEscritorio
           izquierda={catalogoUI}
@@ -925,6 +894,22 @@ export default function Venta() {
           <View style={{ width: 250, gap: 12 }}>{mesasUI}</View>
           <View style={{ width: 320 }}>{pedidoPanel}</View>
         </View>
+      )}
+    </View>
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: tema.fondo }}>
+      {esEscritorio ? (
+        <View style={{ flex: 1, flexDirection: "row" }}>
+          <RielNavegacion activa="venta" />
+          <View style={{ flex: 1 }}>{contenido}</View>
+        </View>
+      ) : (
+        <>
+          <RielNavegacion activa="venta" horizontal />
+          {contenido}
+        </>
       )}
 
       <ModalCobro
