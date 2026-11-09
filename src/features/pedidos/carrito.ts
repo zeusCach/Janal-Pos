@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export type Tipo = "mesa" | "llevar";
+export type Tipo = "mesa" | "llevar" | "domicilio";
 
 export type Linea = {
   key: string;
@@ -71,9 +71,9 @@ export const useCarrito = create<Estado>()((set, get) => {
     abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada }) => {
       const clave =
         claveForzada ??
-        (tipo === "llevar"
-          ? `llevar-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
-          : claveMesa(mesaId!));
+        (tipo === "mesa"
+          ? claveMesa(mesaId!)
+          : `${tipo}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`);
       set((s) => ({
         activa: clave,
         pedidos: s.pedidos[clave]

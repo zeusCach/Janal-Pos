@@ -1,4 +1,8 @@
 import { BuscadorProductos } from "@/components/BuscadorProductos";
+import {
+  FormularioDomicilio,
+  type DatosDomicilioForm,
+} from "@/components/FormularioDomicilio";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
 import { RielNavegacion } from "@/components/RielNavegacion";
@@ -74,7 +78,6 @@ export default function Venta() {
   const qc = useQueryClient();
   const carrito = useCarrito();
   const empleado = useEmpleado((s) => s.empleado);
-  const salir = useEmpleado((s) => s.salir);
   const esCocina = empleado?.rol === "cocinero";
 
   const esEscritorio = useEsEscritorio();
@@ -90,6 +93,9 @@ export default function Venta() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [cobroAbierto, setCobroAbierto] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
+  const [formDomicilio, setFormDomicilio] = useState(false);
+  const [datosDomicilio, setDatosDomicilio] =
+    useState<DatosDomicilioForm | null>(null);
 
   // Acciones actuales para los atajos de teclado
   const accionesRef = useRef({
@@ -160,7 +166,6 @@ export default function Venta() {
   }, [params.tipo, params.mesaId, params.mesaNumero]);
 
   // Sincroniza con el servidor sin pisar cambios que aún no se guardan
-  // Sincroniza con el servidor sin pisar cambios que aún no se guardan
   useEffect(() => {
     if (!abiertos.data) return;
     const locales = carrito.pedidos;
@@ -199,6 +204,18 @@ export default function Venta() {
     }
   }, [abiertos.dataUpdatedAt]);
 
+  // Datos de domicilio para la API (solo aplican al tipo domicilio)
+  function datosDomicilioParaApi(p: { tipo: string }) {
+    if (p.tipo !== "domicilio" || !datosDomicilio) return undefined;
+    return {
+      nombreCliente: datosDomicilio.nombreCliente,
+      telefono: datosDomicilio.telefono,
+      direccion: datosDomicilio.direccion,
+      referencia: datosDomicilio.referencia,
+      costoEnvio: datosDomicilio.costoEnvio,
+    };
+  }
+
   // Guarda solo los productos que aún no van a cocina
   useEffect(() => {
     if (!negocioId || !empleado) return;
@@ -208,15 +225,17 @@ export default function Venta() {
       clearTimeout(timers.current[p.clave]);
       timers.current[p.clave] = setTimeout(async () => {
         try {
-          const id = await guardarPedido(negocioId, p, {
-            id: empleado.id,
-            pin: empleado.pin,
-          });
+          const id = await guardarPedido(
+            negocioId,
+            p,
+            { id: empleado.id, pin: empleado.pin },
+            datosDomicilioParaApi(p),
+          );
 
           let clave = p.clave;
-          // Para llevar: la clave local pasa a ser la del servidor, para que coincidan
-          if (id && p.tipo === "llevar" && clave !== `llevar-${id}`) {
-            clave = `llevar-${id}`;
+          // Para llevar y domicilio: la clave local pasa a ser la del servidor
+          if (id && p.tipo !== "mesa" && clave !== `${p.tipo}-${id}`) {
+            clave = `${p.tipo}-${id}`;
             carrito.renombrar(p.clave, clave);
           }
 
@@ -237,7 +256,6 @@ export default function Venta() {
     });
   }, [carrito.pedidos, negocioId, empleado]);
 
-  // Atajos de teclado (solo en web/escritorio)
   // Atajos de teclado: solo en web, donde hay teclado físico
   useEffect(() => {
     if (Platform.OS !== "web") return;
@@ -331,7 +349,12 @@ export default function Venta() {
     try {
       const cred = { id: empleado.id, pin: empleado.pin };
       clearTimeout(timers.current[pedido.clave]);
-      const id = await guardarPedido(negocioId, pedido, cred);
+      const id = await guardarPedido(
+        negocioId,
+        pedido,
+        cred,
+        datosDomicilioParaApi(pedido),
+      );
       const pedidoId = id ?? pedido.pedidoId;
       if (!pedidoId) throw new Error("No se pudo crear la cuenta");
       if (id && id !== pedido.pedidoId) carrito.setPedidoId(pedido.clave, id);
@@ -370,6 +393,7 @@ export default function Venta() {
       );
 
       carrito.cerrar(pedido.clave);
+      setDatosDomicilio(null);
       setCobroAbierto(false);
       setAviso(null);
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
@@ -407,7 +431,9 @@ export default function Venta() {
     ? "Sin pedido"
     : pedido.tipo === "mesa"
       ? `Mesa ${pedido.mesaNumero}`
-      : "Para llevar";
+      : pedido.tipo === "domicilio"
+        ? `Domicilio · ${datosDomicilio?.nombreCliente ?? ""}`
+        : "Para llevar";
 
   // ---------- Bloques reutilizables por ambos layouts ----------
 
@@ -447,6 +473,17 @@ export default function Venta() {
             setBusqueda("");
           }}
           autoFocus
+        />
+      )}
+
+      {formDomicilio && (
+        <FormularioDomicilio
+          onConfirmar={(d) => {
+            setDatosDomicilio(d);
+            setFormDomicilio(false);
+            carrito.abrir({ tipo: "domicilio" });
+          }}
+          onCancelar={() => setFormDomicilio(false)}
         />
       )}
 
@@ -666,6 +703,40 @@ export default function Venta() {
         </Text>
       </Pressable>
 
+      <Pressable
+        onPress={() => {
+          setPendiente(null);
+          setFormDomicilio(true);
+        }}
+        style={({ pressed }) => ({
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          paddingVertical: 12,
+          borderRadius: 12,
+          borderWidth: 1,
+          borderColor: pedido?.tipo === "domicilio" ? "#B5651D" : tema.borde,
+          backgroundColor:
+            pedido?.tipo === "domicilio" ? "#B5651D" : tema.superficie,
+          opacity: pressed ? 0.85 : 1,
+        })}
+      >
+        <IconShoppingBag
+          size={16}
+          color={pedido?.tipo === "domicilio" ? "#fff" : tema.texto}
+        />
+        <Text
+          style={{
+            color: pedido?.tipo === "domicilio" ? "#fff" : tema.texto,
+            fontSize: 14,
+            fontWeight: "500",
+          }}
+        >
+          Domicilio
+        </Text>
+      </Pressable>
+
       <Text style={{ color: tema.textoSec, fontSize: 13 }}>Mesas</Text>
 
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -752,7 +823,7 @@ export default function Venta() {
           <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
             {pedido
               ? "Toca un producto para agregarlo"
-              : "Elige mesa o para llevar"}
+              : "Elige mesa, para llevar o domicilio"}
           </Text>
         )}
 
@@ -1071,35 +1142,6 @@ function LineaPedido({
         </Text>
       ) : null}
     </Animated.View>
-  );
-}
-
-function BotonBarra({
-  texto,
-  icono,
-  onPress,
-}: {
-  texto: string;
-  icono: React.ReactNode;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => ({
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 8,
-        paddingVertical: 8,
-        paddingHorizontal: 12,
-        borderRadius: 10,
-        backgroundColor: tema.superficie,
-        opacity: pressed ? 0.7 : 1,
-      })}
-    >
-      {icono}
-      <Text style={{ color: tema.texto, fontSize: 14 }}>{texto}</Text>
-    </Pressable>
   );
 }
 

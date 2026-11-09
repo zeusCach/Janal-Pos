@@ -7,7 +7,7 @@ export type Ticket = {
   negocioNombre: string;
   logoUrl: string | null;
   folio: number;
-  tipo: "mesa" | "llevar";
+  tipo: "mesa" | "llevar" | "domicilio";
   mesaNumero: number | null;
   fecha: string;
   estado: "abierto" | "cobrado" | "cancelado";
@@ -17,6 +17,7 @@ export type Ticket = {
   recibido: number | null;
   cambio: number | null;
   subtotal: number;
+  costoEnvio: number;
   propina: number;
   total: number;
   items: {
@@ -43,7 +44,7 @@ export type CuentaItem = {
 
 export type Cuenta = {
   id: string;
-  tipo: "mesa" | "llevar";
+  tipo: "mesa" | "llevar" | "domicilio";
   mesaId: string | null;
   mesaNumero: number | null;
   estado: "abierto" | "cobrado" | "cancelado";
@@ -60,6 +61,14 @@ export type Cuenta = {
 
 type Cred = { id: string; pin: string };
 
+export type DatosDomicilio = {
+  nombreCliente?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  referencia?: string | null;
+  costoEnvio?: number;
+};
+
 const itemsDe = (p: Pedido) =>
   p.lineas
     .filter((l) => !l.enviada)
@@ -70,8 +79,13 @@ const itemsDe = (p: Pedido) =>
       comentario: l.comentario || null,
     }));
 
-export async function guardarPedido(negocioId: string, p: Pedido, cred: Cred) {
-  const { data, error } = await supabase.rpc("guardar_pedido_pin", {
+export async function guardarPedido(
+  negocioId: string,
+  p: Pedido,
+  cred: Cred,
+  domicilio?: DatosDomicilio,
+) {
+  const { data, error } = await supabase.rpc("guardar_pedido_pin_v2", {
     p_negocio: negocioId,
     p_empleado: cred.id,
     p_pin: cred.pin,
@@ -79,6 +93,13 @@ export async function guardarPedido(negocioId: string, p: Pedido, cred: Cred) {
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
     p_items: itemsDe(p),
+    p_nombre_cliente:
+      p.tipo === "llevar" ? (domicilio?.nombreCliente ?? null) : null,
+    p_telefono: p.tipo === "domicilio" ? (domicilio?.telefono ?? null) : null,
+    p_direccion: p.tipo === "domicilio" ? (domicilio?.direccion ?? null) : null,
+    p_referencia:
+      p.tipo === "domicilio" ? (domicilio?.referencia ?? null) : null,
+    p_costo_envio: p.tipo === "domicilio" ? (domicilio?.costoEnvio ?? 25) : 0,
   });
   if (error) throw error;
 
@@ -195,7 +216,7 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
     .select(
       `
       id, negocio_id, folio, tipo, estado, total, propina, metodo_pago, recibido, cambio,
-      created_at, cobrado_at,
+      costo_envio, created_at, cobrado_at, abierto_por,
       mesas(numero),
       negocios(nombre, logo_url),
       empleados!pedidos_empleado_id_fkey(nombre),
@@ -208,6 +229,18 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
   if (error) throw error;
 
   const p: any = data;
+
+  // Nombre de quien abrió la cuenta (consulta directa, no depende de la relación del select)
+  let nombreAbierto: string | null = null;
+  if (p.abierto_por) {
+    const { data: emp } = await supabase
+      .from("empleados")
+      .select("nombre")
+      .eq("id", p.abierto_por)
+      .maybeSingle();
+    nombreAbierto = emp?.nombre ?? null;
+    console.log("NOMBRE_ABIERTO", p.abierto_por, emp, nombreAbierto);
+  }
 
   // Quien mandó la primera comanda es quien atendió la mesa
   const primeraComanda = [...(p.comandas ?? [])].sort(
@@ -244,14 +277,22 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
       timeStyle: "short",
     }),
     estado: p.estado,
-    atendio: primeraComanda?.empleados?.nombre ?? p.empleados?.nombre ?? null,
+    atendio:
+      primeraComanda?.empleados?.nombre ||
+      nombreAbierto ||
+      p.empleados?.nombre ||
+      null,
     cobro: p.estado === "cobrado" ? (p.empleados?.nombre ?? null) : null,
     metodo: p.metodo_pago ?? null,
     recibido: p.recibido == null ? null : Number(p.recibido),
     cambio: p.cambio == null ? null : Number(p.cambio),
     subtotal,
+    costoEnvio: Number(p.costo_envio ?? 0),
     propina: Number(p.propina ?? 0),
-    total: p.estado === "cobrado" ? Number(p.total) : subtotal,
+    total:
+      p.estado === "cobrado"
+        ? Number(p.total)
+        : subtotal + Number(p.costo_envio ?? 0),
     items,
   };
 }
@@ -279,7 +320,7 @@ export async function fetchPedidosAbiertos(
   if (error) throw error;
 
   return (data ?? []).map((p: any) => ({
-    clave: p.tipo === "mesa" ? `mesa-${p.mesa_id}` : `llevar-${p.id}`,
+    clave: p.tipo === "mesa" ? `mesa-${p.mesa_id}` : `${p.tipo}-${p.id}`,
     pedidoId: p.id,
     tipo: p.tipo,
     mesaId: p.mesa_id,
@@ -378,4 +419,52 @@ export async function pasarACaja(
   const r = data as { ok: boolean; error?: string };
   if (!r.ok) throw new Error(r.error ?? "No se pudo pasar la cuenta");
   return r;
+}
+
+export type DomicilioPendiente = {
+  id: string;
+  nombreCliente: string | null;
+  telefono: string | null;
+  direccion: string | null;
+  referencia: string | null;
+  total: number;
+  estadoEntrega: "pendiente" | "en_camino" | "entregado";
+  creadoAt: string;
+};
+
+export async function fetchDomicilios(
+  negocioId: string,
+): Promise<DomicilioPendiente[]> {
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select(
+      "id, telefono, direccion, referencia, total, costo_envio, estado_entrega, created_at",
+    )
+    .eq("negocio_id", negocioId)
+    .eq("tipo", "domicilio")
+    .in("estado_entrega", ["pendiente", "en_camino"])
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+
+  return (data ?? []).map((p: any) => ({
+    id: p.id,
+    nombreCliente: null,
+    telefono: p.telefono ?? null,
+    direccion: p.direccion ?? null,
+    referencia: p.referencia ?? null,
+    total: Number(p.total),
+    estadoEntrega: p.estado_entrega,
+    creadoAt: p.created_at,
+  }));
+}
+
+export async function avanzarEntrega(
+  pedidoId: string,
+  estado: "en_camino" | "entregado",
+) {
+  const { error } = await supabase
+    .from("pedidos")
+    .update({ estado_entrega: estado })
+    .eq("id", pedidoId);
+  if (error) throw error;
 }

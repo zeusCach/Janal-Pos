@@ -1,11 +1,9 @@
-// src/features/pedidos/ticket.ts
 import { supabase } from "@/lib/supabase";
 import * as Print from "expo-print";
 import { Platform } from "react-native";
 import type { Ticket } from "./api";
 
-// IVA: 0 por ahora. Cuando el cliente lo confirme, cambiar a 0.16
-// y decidir si los precios ya lo incluyen (ver desglose abajo).
+// IVA: 0 por ahora. Cuando el cliente lo confirme, cambiar a 0.16.
 export const TASA_IVA = 0;
 
 const money = (n: number) => `$${Number(n).toFixed(2)}`;
@@ -37,11 +35,15 @@ const escapar = (s: string) =>
     .replace(/"/g, "&quot;");
 
 export const titulo = (t: Ticket) =>
-  t.tipo === "mesa" ? `Mesa ${t.mesaNumero}` : "Para llevar";
+  t.tipo === "mesa"
+    ? `Mesa ${t.mesaNumero}`
+    : t.tipo === "domicilio"
+      ? "Domicilio"
+      : "Para llevar";
 
-// Desglose: los precios se capturan SIN IVA; el IVA se suma al total.
+// Productos + servicio de domicilio; el IVA se aplica sobre ese monto.
 function desglose(t: Ticket) {
-  const subtotal = t.subtotal;
+  const subtotal = t.subtotal + t.costoEnvio;
   const iva = +(subtotal * TASA_IVA).toFixed(2);
   const total = +(subtotal + iva + t.propina).toFixed(2);
   return { subtotal, iva, total };
@@ -118,6 +120,7 @@ export function ticketHtml(t: Ticket) {
     <table>${filas}</table>
 
     <div class="bloque">
+      ${t.costoEnvio > 0 ? `<div class="fila"><span>Servicio de domicilio</span><span>${money(t.costoEnvio)}</span></div>` : ""}
       <div class="fila"><span>Subtotal</span><span>${money(subtotal)}</span></div>
       <div class="fila"><span>IVA (${Math.round(TASA_IVA * 100)}%)</span><span>${money(iva)}</span></div>
       ${t.propina > 0 ? `<div class="fila"><span>Propina</span><span>${money(t.propina)}</span></div>` : ""}
@@ -162,6 +165,7 @@ export function mensajeWhatsApp(t: Ticket) {
     "",
     ...lineas,
     "",
+    t.costoEnvio > 0 ? `Servicio de domicilio: ${money(t.costoEnvio)}` : null,
     `Subtotal: ${money(subtotal)}`,
     `IVA (${Math.round(TASA_IVA * 100)}%): ${money(iva)}`,
     t.propina > 0 ? `Propina: ${money(t.propina)}` : null,
@@ -174,8 +178,7 @@ export function mensajeWhatsApp(t: Ticket) {
     .join("\n");
 }
 
-// PDF en tableta (expo-print) y en web (window.print al guardar como PDF).
-// Sin HTML al cliente: lo que se comparte siempre es el PDF.
+// PDF en tableta (expo-print). En web se usa el diálogo de impresión.
 export async function archivoParaEnvio(t: Ticket): Promise<Archivo> {
   if (Platform.OS === "web") {
     throw new Error("En web usa Guardar PDF desde el diálogo de impresión.");

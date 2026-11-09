@@ -3,9 +3,8 @@ import { imprimirHtml } from "@/features/pedidos/imprimir";
 import {
   archivoParaEnvio,
   mensajeWhatsApp,
-  subirTicket,
   ticketHtml,
-  titulo,
+  titulo
 } from "@/features/pedidos/ticket";
 import {
   IconBrandWhatsapp,
@@ -157,6 +156,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
   }
 
   // WhatsApp: se sube el PDF y se manda el enlace firmado, nunca el HTML
+  // WhatsApp: mensaje de texto con el mismo detalle del ticket (sin logo)
   async function enviarWhatsApp() {
     if (!ticket) return;
     const limpio = numero.replace(/\D/g, "");
@@ -167,23 +167,16 @@ export function ModalTicket({ ticket, onClose }: Props) {
     setAccion("wa");
     setAviso(null);
     try {
-      const archivo = await archivoParaEnvio(ticket);
-      const enlace = await subirTicket(ticket, archivo);
       const url = `https://wa.me/52${limpio}?text=${encodeURIComponent(
-        mensajeWhatsApp(ticket, enlace),
+        mensajeWhatsApp(ticket),
       )}`;
       await Linking.openURL(url);
     } catch (e) {
-      setAviso(
-        e instanceof Error
-          ? e.message
-          : "No se pudo enviar. Revisa la conexión.",
-      );
+      setAviso(e instanceof Error ? e.message : "No se pudo abrir WhatsApp.");
     } finally {
       setAccion(null);
     }
   }
-
   const ocupado = accion !== null;
 
   return (
