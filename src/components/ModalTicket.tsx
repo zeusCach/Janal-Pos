@@ -2,6 +2,7 @@ import type { Ticket } from "@/features/pedidos/api";
 import { imprimirHtml } from "@/features/pedidos/imprimir";
 import {
   archivoParaEnvio,
+  datosEntregaTicket,
   mensajeWhatsApp,
   ticketHtml,
   titulo
@@ -240,6 +241,11 @@ export function ModalTicket({ ticket, onClose }: Props) {
               }}
             >
               <Fila etiqueta="Pedido" valor={titulo(ticket)} />
+              {datosEntregaTicket(ticket).map(({ etiqueta, valor }) => (
+                <Text key={etiqueta} style={{ color: tema.texto, fontSize: 14 }}>
+                  {etiqueta}: {valor}
+                </Text>
+              ))}
               <Fila etiqueta="Atendió" valor={ticket.atendio ?? "—"} />
               {ticket.cobro && <Fila etiqueta="Cobró" valor={ticket.cobro} />}
               <Fila etiqueta="Total" valor={money(ticket.total)} grande />

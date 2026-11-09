@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import type { Pedido } from "./carrito";
+import type { DatosDomicilio, Pedido } from "./carrito";
 
 export type Ticket = {
   pedidoId: string;
@@ -9,6 +9,8 @@ export type Ticket = {
   folio: number;
   tipo: "mesa" | "llevar" | "domicilio";
   mesaNumero: number | null;
+  nombreCliente: string | null;
+  direccion: string | null;
   fecha: string;
   estado: "abierto" | "cobrado" | "cancelado";
   atendio: string | null;
@@ -61,14 +63,6 @@ export type Cuenta = {
 
 type Cred = { id: string; pin: string };
 
-export type DatosDomicilio = {
-  nombreCliente?: string | null;
-  telefono?: string | null;
-  direccion?: string | null;
-  referencia?: string | null;
-  costoEnvio?: number;
-};
-
 const itemsDe = (p: Pedido) =>
   p.lineas
     .filter((l) => !l.enviada)
@@ -83,7 +77,7 @@ export async function guardarPedido(
   negocioId: string,
   p: Pedido,
   cred: Cred,
-  domicilio?: DatosDomicilio,
+  domicilio: DatosDomicilio | undefined = p.domicilio,
 ) {
   const { data, error } = await supabase.rpc("guardar_pedido_pin_v2", {
     p_negocio: negocioId,
@@ -94,7 +88,7 @@ export async function guardarPedido(
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
     p_items: itemsDe(p),
     p_nombre_cliente:
-      p.tipo === "llevar" ? (domicilio?.nombreCliente ?? null) : null,
+      p.tipo !== "mesa" ? (domicilio?.nombreCliente ?? null) : null,
     p_telefono: p.tipo === "domicilio" ? (domicilio?.telefono ?? null) : null,
     p_direccion: p.tipo === "domicilio" ? (domicilio?.direccion ?? null) : null,
     p_referencia:
@@ -216,7 +210,7 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
     .select(
       `
       id, negocio_id, folio, tipo, estado, total, propina, metodo_pago, recibido, cambio,
-      costo_envio, created_at, cobrado_at, abierto_por,
+      nombre_cliente, direccion, costo_envio, created_at, cobrado_at, abierto_por,
       mesas(numero),
       negocios(nombre, logo_url),
       empleados!pedidos_empleado_id_fkey(nombre),
@@ -272,6 +266,8 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
     folio: Number(p.folio),
     tipo: p.tipo,
     mesaNumero: p.mesas?.numero ?? null,
+    nombreCliente: p.nombre_cliente ?? null,
+    direccion: p.direccion ?? null,
     fecha: new Date(p.cobrado_at ?? p.created_at).toLocaleString("es-MX", {
       dateStyle: "short",
       timeStyle: "short",
@@ -304,7 +300,7 @@ export async function fetchPedidosAbiertos(
     .from("pedidos")
     .select(
       `
-      id, tipo, mesa_id,
+      id, tipo, mesa_id, nombre_cliente, telefono, direccion, referencia, costo_envio,
       mesas(numero),
       pedido_items(
         producto_id, carne_id, cantidad, precio_unitario, comentario, comanda_id,
@@ -325,6 +321,16 @@ export async function fetchPedidosAbiertos(
     tipo: p.tipo,
     mesaId: p.mesa_id,
     mesaNumero: p.mesas?.numero ?? null,
+    domicilio:
+      p.tipo === "domicilio"
+        ? {
+            nombreCliente: p.nombre_cliente ?? null,
+            telefono: p.telefono ?? null,
+            direccion: p.direccion ?? null,
+            referencia: p.referencia ?? null,
+            costoEnvio: p.costo_envio == null ? undefined : Number(p.costo_envio),
+          }
+        : undefined,
     lineas: (p.pedido_items ?? []).map((i: any, idx: number) => ({
       key: `${p.id}-${idx}`,
       productoId: i.producto_id,

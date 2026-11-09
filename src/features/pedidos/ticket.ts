@@ -41,6 +41,15 @@ export const titulo = (t: Ticket) =>
       ? "Domicilio"
       : "Para llevar";
 
+export function datosEntregaTicket(t: Ticket) {
+  if (t.tipo !== "domicilio") return [];
+
+  return [
+    { etiqueta: "Cliente", valor: t.nombreCliente?.trim() },
+    { etiqueta: "Dirección", valor: t.direccion?.trim() },
+  ].flatMap(({ etiqueta, valor }) => (valor ? [{ etiqueta, valor }] : []));
+}
+
 // Productos + servicio de domicilio; el IVA se aplica sobre ese monto.
 function desglose(t: Ticket) {
   const subtotal = t.subtotal + t.costoEnvio;
@@ -51,6 +60,11 @@ function desglose(t: Ticket) {
 
 export function ticketHtml(t: Ticket) {
   const { subtotal, iva, total } = desglose(t);
+  const entrega = datosEntregaTicket(t)
+    .map(({ etiqueta, valor }) =>
+      `<div class="entrega"><strong>${etiqueta}:</strong> ${escapar(valor)}</div>`,
+    )
+    .join("");
 
   const filas = t.items
     .map(
@@ -95,6 +109,7 @@ export function ticketHtml(t: Ticket) {
     .estado { text-align: center; font-size: 11px; font-weight: 700; margin: 8px 0; letter-spacing: .5px; }
     .bloque { border-top: 1px dashed #999; margin-top: 8px; padding-top: 8px; }
     .fila { display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0; }
+    .entrega { font-size: 12px; padding: 2px 0; overflow-wrap: anywhere; white-space: pre-line; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
     td { padding: 4px 0; vertical-align: top; }
     .cant { width: 28px; font-weight: 700; }
@@ -115,6 +130,7 @@ export function ticketHtml(t: Ticket) {
       <div class="fila"><span>Fecha</span><span>${escapar(t.fecha)}</span></div>
       <div class="fila"><span>Atendió</span><span>${escapar(t.atendio ?? "—")}</span></div>
       ${t.cobro ? `<div class="fila"><span>Cobró</span><span>${escapar(t.cobro)}</span></div>` : ""}
+      ${entrega}
     </div>
 
     <table>${filas}</table>
@@ -162,6 +178,7 @@ export function mensajeWhatsApp(t: Ticket) {
     `Fecha: ${t.fecha}`,
     `Atendió: ${t.atendio ?? "—"}`,
     t.cobro ? `Cobró: ${t.cobro}` : null,
+    ...datosEntregaTicket(t).map(({ etiqueta, valor }) => `${etiqueta}: ${valor}`),
     "",
     ...lineas,
     "",

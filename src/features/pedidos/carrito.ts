@@ -2,6 +2,14 @@ import { create } from "zustand";
 
 export type Tipo = "mesa" | "llevar" | "domicilio";
 
+export type DatosDomicilio = {
+  nombreCliente?: string | null;
+  telefono?: string | null;
+  direccion?: string | null;
+  referencia?: string | null;
+  costoEnvio?: number;
+};
+
 export type Linea = {
   key: string;
   productoId: string;
@@ -25,6 +33,7 @@ export type Pedido = {
   mesaId: string | null;
   mesaNumero: number | null;
   lineas: Linea[];
+  domicilio?: DatosDomicilio;
   nombreCliente?: string | null;
   folio?: number | null;
 };
@@ -39,6 +48,7 @@ type Estado = {
     mesaId?: string;
     mesaNumero?: number;
     clave?: string;
+    domicilio?: DatosDomicilio;
   }) => void;
   agregar: (linea: Omit<Linea, "key" | "cantidad" | "comentario">) => void;
   cambiarCantidad: (key: string, delta: number) => void;
@@ -68,7 +78,7 @@ export const useCarrito = create<Estado>()((set, get) => {
     pedidos: {},
     activa: null,
 
-    abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada }) => {
+    abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada, domicilio }) => {
       const clave =
         claveForzada ??
         (tipo === "mesa"
@@ -86,6 +96,7 @@ export const useCarrito = create<Estado>()((set, get) => {
                 tipo,
                 mesaId: mesaId ?? null,
                 mesaNumero: mesaNumero ?? null,
+                domicilio,
                 nombreCliente: null,
                 folio: null,
                 lineas: [],

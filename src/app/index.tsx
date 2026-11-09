@@ -1,8 +1,5 @@
 import { BuscadorProductos } from "@/components/BuscadorProductos";
-import {
-  FormularioDomicilio,
-  type DatosDomicilioForm,
-} from "@/components/FormularioDomicilio";
+import { FormularioDomicilio } from "@/components/FormularioDomicilio";
 import { ModalCobro } from "@/components/ModalCobro";
 import { ModalTicket } from "@/components/ModalTicket";
 import { RielNavegacion } from "@/components/RielNavegacion";
@@ -94,8 +91,6 @@ export default function Venta() {
   const [cobroAbierto, setCobroAbierto] = useState(false);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [formDomicilio, setFormDomicilio] = useState(false);
-  const [datosDomicilio, setDatosDomicilio] =
-    useState<DatosDomicilioForm | null>(null);
 
   // Acciones actuales para los atajos de teclado
   const accionesRef = useRef({
@@ -204,18 +199,6 @@ export default function Venta() {
     }
   }, [abiertos.dataUpdatedAt]);
 
-  // Datos de domicilio para la API (solo aplican al tipo domicilio)
-  function datosDomicilioParaApi(p: { tipo: string }) {
-    if (p.tipo !== "domicilio" || !datosDomicilio) return undefined;
-    return {
-      nombreCliente: datosDomicilio.nombreCliente,
-      telefono: datosDomicilio.telefono,
-      direccion: datosDomicilio.direccion,
-      referencia: datosDomicilio.referencia,
-      costoEnvio: datosDomicilio.costoEnvio,
-    };
-  }
-
   // Guarda solo los productos que aún no van a cocina
   useEffect(() => {
     if (!negocioId || !empleado) return;
@@ -229,7 +212,6 @@ export default function Venta() {
             negocioId,
             p,
             { id: empleado.id, pin: empleado.pin },
-            datosDomicilioParaApi(p),
           );
 
           let clave = p.clave;
@@ -349,12 +331,7 @@ export default function Venta() {
     try {
       const cred = { id: empleado.id, pin: empleado.pin };
       clearTimeout(timers.current[pedido.clave]);
-      const id = await guardarPedido(
-        negocioId,
-        pedido,
-        cred,
-        datosDomicilioParaApi(pedido),
-      );
+      const id = await guardarPedido(negocioId, pedido, cred);
       const pedidoId = id ?? pedido.pedidoId;
       if (!pedidoId) throw new Error("No se pudo crear la cuenta");
       if (id && id !== pedido.pedidoId) carrito.setPedidoId(pedido.clave, id);
@@ -393,7 +370,6 @@ export default function Venta() {
       );
 
       carrito.cerrar(pedido.clave);
-      setDatosDomicilio(null);
       setCobroAbierto(false);
       setAviso(null);
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
@@ -432,7 +408,7 @@ export default function Venta() {
     : pedido.tipo === "mesa"
       ? `Mesa ${pedido.mesaNumero}`
       : pedido.tipo === "domicilio"
-        ? `Domicilio · ${datosDomicilio?.nombreCliente ?? ""}`
+        ? ["Domicilio", pedido.domicilio?.nombreCliente].filter(Boolean).join(" · ")
         : "Para llevar";
 
   // ---------- Bloques reutilizables por ambos layouts ----------
@@ -479,9 +455,8 @@ export default function Venta() {
       {formDomicilio && (
         <FormularioDomicilio
           onConfirmar={(d) => {
-            setDatosDomicilio(d);
             setFormDomicilio(false);
-            carrito.abrir({ tipo: "domicilio" });
+            carrito.abrir({ tipo: "domicilio", domicilio: d });
           }}
           onCancelar={() => setFormDomicilio(false)}
         />
