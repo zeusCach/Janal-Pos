@@ -79,6 +79,22 @@ export async function guardarPedido(
   cred: Cred,
   domicilio: DatosDomicilio | undefined = p.domicilio,
 ) {
+  if (p.whatsapp && !p.pedidoId) {
+    const agrupado = (p.whatsapp.mensajesIds?.length ?? 0) > 1;
+    const { data, error } = await supabase.rpc(agrupado ? "crear_pedido_whatsapp_agrupado" : "crear_pedido_whatsapp", {
+      ...(agrupado ? { p_mensajes: p.whatsapp.mensajesIds } : { p_mensaje: p.whatsapp.id }),
+      p_negocio: negocioId,
+      p_empleado: cred.id,
+      p_pin: cred.pin,
+      p_items: itemsDe(p),
+      p_nombre: domicilio?.nombreCliente ?? null,
+      p_direccion: domicilio?.direccion ?? null,
+      p_costo_envio: domicilio?.costoEnvio ?? 25,
+    });
+    if (error) throw new Error(error.message);
+    return data as string;
+  }
+
   const { data, error } = await supabase.rpc("guardar_pedido_pin_v2", {
     p_negocio: negocioId,
     p_empleado: cred.id,
@@ -210,9 +226,10 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
     .select(
       `
       id, negocio_id, folio, tipo, estado, total, propina, metodo_pago, recibido, cambio,
-      nombre_cliente, direccion, costo_envio, created_at, cobrado_at, abierto_por,
+      nombre_cliente, direccion, costo_envio, created_at, cobrado_at, abierto_por, empleado_id,
       mesas(numero),
       negocios(nombre, logo_url),
+      apertura:empleados!pedidos_abierto_por_fkey(nombre),
       empleados!pedidos_empleado_id_fkey(nombre),
       comandas(enviada_at, empleados(nombre)),
       pedido_items(anulada, cantidad, precio_unitario, comentario, productos(nombre), carnes(nombre))
@@ -224,23 +241,32 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
 
   const p: any = data;
 
-  // Nombre de quien abrió la cuenta (consulta directa, no depende de la relación del select)
-  let nombreAbierto: string | null = null;
-  if (p.abierto_por) {
-    const { data: emp } = await supabase
-      .from("empleados")
-      .select("nombre")
-      .eq("id", p.abierto_por)
-      .maybeSingle();
-    nombreAbierto = emp?.nombre ?? null;
-    console.log("NOMBRE_ABIERTO", p.abierto_por, emp, nombreAbierto);
-  }
-
   // Quien mandó la primera comanda es quien atendió la mesa
   const primeraComanda = [...(p.comandas ?? [])].sort(
     (a: any, b: any) =>
       new Date(a.enviada_at).getTime() - new Date(b.enviada_at).getTime(),
   )[0];
+  const nombreComanda = primeraComanda?.empleados?.nombre?.trim();
+  const nombreApertura = p.apertura?.nombre?.trim();
+  const nombreEmpleado = p.empleados?.nombre?.trim();
+  const idsPendientes = [
+    !nombreComanda && !nombreApertura ? p.abierto_por : null,
+    !nombreEmpleado && (p.estado === "cobrado" || (!nombreComanda && !nombreApertura)) ? p.empleado_id : null,
+  ].filter((id): id is string => typeof id === "string" && id.length > 0);
+  const nombres = new Map<string, string>();
+  if (idsPendientes.length) {
+    // El POS consulta los nombres visibles mediante empleados_publicos.
+    const { data: empleados } = await supabase
+      .from("empleados_publicos")
+      .select("id, nombre")
+      .eq("negocio_id", p.negocio_id)
+      .in("id", [...new Set(idsPendientes)]);
+    for (const empleado of empleados ?? []) {
+      const nombre = empleado.nombre?.trim();
+      if (nombre) nombres.set(empleado.id, nombre);
+    }
+  }
+  const nombreRegistrado = nombreEmpleado || nombres.get(p.empleado_id);
 
   const items = (p.pedido_items ?? [])
     .filter((i: any) => !i.anulada)
@@ -273,12 +299,8 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
       timeStyle: "short",
     }),
     estado: p.estado,
-    atendio:
-      primeraComanda?.empleados?.nombre ||
-      nombreAbierto ||
-      p.empleados?.nombre ||
-      null,
-    cobro: p.estado === "cobrado" ? (p.empleados?.nombre ?? null) : null,
+    atendio: nombreComanda || nombreApertura || nombres.get(p.abierto_por) || nombreRegistrado || null,
+    cobro: p.estado === "cobrado" ? (nombreRegistrado ?? null) : null,
     metodo: p.metodo_pago ?? null,
     recibido: p.recibido == null ? null : Number(p.recibido),
     cambio: p.cambio == null ? null : Number(p.cambio),

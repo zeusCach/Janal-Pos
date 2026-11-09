@@ -21,7 +21,7 @@ import {
   type Ticket,
 } from "@/features/pedidos/api";
 import { totalPedido } from "@/features/pedidos/calculos";
-import { useCarrito, type Linea } from "@/features/pedidos/carrito";
+import { useCarrito, type Linea, type Pedido } from "@/features/pedidos/carrito";
 import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
 import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
@@ -71,6 +71,8 @@ export default function Venta() {
     tipo?: string;
     mesaId?: string;
     mesaNumero?: string;
+    pedidoWhatsapp?: string;
+    borradorWhatsapp?: string;
   }>();
   const qc = useQueryClient();
   const carrito = useCarrito();
@@ -140,6 +142,22 @@ export default function Venta() {
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastSaveAt = useRef(0);
 
+  const pedidoWhatsapp = params.pedidoWhatsapp;
+  const whatsappAbierto = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pedidoWhatsapp || esCocina || !abiertos.data || whatsappAbierto.current === pedidoWhatsapp) return;
+    const remoto = abiertos.data.find((p) => p.pedidoId === pedidoWhatsapp && p.tipo === "domicilio");
+    if (!remoto) return;
+    whatsappAbierto.current = pedidoWhatsapp;
+    const { activa, pedidos, abrir, hidratar } = useCarrito.getState();
+    if (activa === remoto.clave) return;
+    if (!pedidos[remoto.clave]) {
+      ultimoGuardado.current[remoto.clave] = firma(remoto.lineas);
+      hidratar([remoto]);
+    }
+    abrir({ tipo: "domicilio", clave: remoto.clave });
+  }, [pedidoWhatsapp, esCocina, abiertos.data]);
+
   // Abrir una cuenta que llega desde la pantalla de Cuentas
   useEffect(() => {
     if (params.tipo === "llevar") {
@@ -203,6 +221,7 @@ export default function Venta() {
   useEffect(() => {
     if (!negocioId || !empleado) return;
     Object.values(carrito.pedidos).forEach((p) => {
+      if (p.whatsapp && !p.pedidoId) return;
       const f = firma(p.lineas);
       if (ultimoGuardado.current[p.clave] === f) return;
       clearTimeout(timers.current[p.clave]);
@@ -323,22 +342,36 @@ export default function Venta() {
     agregarLinea(p, null);
   }
 
+  async function guardarBorradorWhatsapp(p: Pedido, negocio: string, cred: { id: string; pin: string }) {
+    if (!p.whatsapp || p.pedidoId) return p;
+    const id = await guardarPedido(negocio, p, cred);
+    if (!id) throw new Error("No se pudo crear el pedido de WhatsApp");
+    const clave = `domicilio-${id}`;
+    ultimoGuardado.current[clave] = firma(p.lineas);
+    lastSaveAt.current = Math.max(lastSaveAt.current, abiertos.dataUpdatedAt);
+    carrito.renombrar(p.clave, clave);
+    carrito.setPedidoId(clave, id);
+    void qc.invalidateQueries({ queryKey: ["whatsapp", negocio] });
+    return { ...p, clave, pedidoId: id };
+  }
+
   async function enviarACocina() {
-    if (!pedido || !negocioId || !empleado || sinEnviar === 0) return;
+    if (!pedido || !negocioId || !empleado || sinEnviar === 0 || enviando || cobrando) return;
     setEnviando(true);
     setError(null);
     setAviso(null);
     try {
       const cred = { id: empleado.id, pin: empleado.pin };
       clearTimeout(timers.current[pedido.clave]);
-      const id = await guardarPedido(negocioId, pedido, cred);
-      const pedidoId = id ?? pedido.pedidoId;
+      const guardado = await guardarBorradorWhatsapp(pedido, negocioId, cred);
+      const id = guardado === pedido ? await guardarPedido(negocioId, pedido, cred) : guardado.pedidoId;
+      const pedidoId = id ?? guardado.pedidoId;
       if (!pedidoId) throw new Error("No se pudo crear la cuenta");
-      if (id && id !== pedido.pedidoId) carrito.setPedidoId(pedido.clave, id);
+      if (id && id !== guardado.pedidoId) carrito.setPedidoId(guardado.clave, id);
 
       const r = await enviarComanda(negocioId, pedidoId, cred);
 
-      ultimoGuardado.current[pedido.clave] = firma(pedido.lineas);
+      ultimoGuardado.current[guardado.clave] = firma(guardado.lineas);
       lastSaveAt.current = Date.now();
       setAviso(`Comanda #${r.comanda} enviada a cocina`);
       await qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
@@ -355,21 +388,24 @@ export default function Venta() {
     recibido: number | null,
     propina: number,
   ) {
-    if (!pedido || !pedido.lineas.length || !negocioId || !empleado) return;
+    if (!pedido || !pedido.lineas.length || !negocioId || !empleado || cobrando || enviando) return;
     setCobrando(true);
     setError(null);
     try {
       clearTimeout(timers.current[pedido.clave]);
+      const cred = { id: empleado.id, pin: empleado.pin };
+      const guardado = await guardarBorradorWhatsapp(pedido, negocioId, cred);
       const res = await cobrarPedido(
         negocioId,
-        pedido,
+        guardado,
         metodo,
         recibido,
-        { id: empleado.id, pin: empleado.pin },
+        cred,
         propina,
       );
 
-      carrito.cerrar(pedido.clave);
+      carrito.cerrar(guardado.clave);
+      if (guardado.whatsapp) void qc.invalidateQueries({ queryKey: ["whatsapp", negocioId] });
       setCobroAbierto(false);
       setAviso(null);
       qc.invalidateQueries({ queryKey: ["mesas", negocioId] });
@@ -928,12 +964,26 @@ export default function Venta() {
   const contenido = (
     <View style={{ flex: 1 }}>
       {barra}
+      {pedido?.whatsapp && (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 4, backgroundColor: tema.superficie }}>
+          <Text style={{ color: tema.textoSec, fontWeight: "600" }}>Mensaje de WhatsApp</Text>
+          <ScrollView style={{ maxHeight: 96 }} nestedScrollEnabled>
+            <Text selectable style={{ color: tema.texto }}>{pedido.whatsapp.mensaje}</Text>
+          </ScrollView>
+          {!!pedido.domicilio?.direccion && <Text style={{ color: tema.textoSec }}>Entrega · {pedido.domicilio.direccion}</Text>}
+        </View>
+      )}
       {esEscritorio ? (
         <VentaEscritorio
           izquierda={catalogoUI}
           centro={mesasUI}
           derecha={pedidoPanel}
         />
+      ) : params.borradorWhatsapp || params.pedidoWhatsapp ? (
+        <View style={{ flex: 1, flexDirection: "column", gap: 12, padding: 12 }}>
+          <View style={{ flex: 1, gap: 8 }}>{catalogoUI}</View>
+          <View style={{ flex: 1 }}>{pedidoPanel}</View>
+        </View>
       ) : (
         <View style={{ flex: 1, flexDirection: "row", gap: 16, padding: 16 }}>
           <View style={{ flex: 1, gap: 12 }}>{catalogoUI}</View>

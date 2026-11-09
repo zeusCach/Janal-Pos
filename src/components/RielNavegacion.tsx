@@ -1,5 +1,6 @@
 import { useEmpleado } from "@/features/empleados/sesion";
 import {
+  IconBrandWhatsapp,
   IconClock,
   IconLogout,
   IconReceipt2,
@@ -8,9 +9,9 @@ import {
 } from "@/theme/iconos";
 import { tema } from "@/theme/tema";
 import { useRouter } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 
-type Destino = "venta" | "cocina" | "cuentas" | "caja";
+type Destino = "venta" | "cocina" | "cuentas" | "caja" | "whatsapp";
 
 const ITEMS: {
   id: Destino;
@@ -22,6 +23,7 @@ const ITEMS: {
   { id: "venta", texto: "Venta", ruta: "/", icono: IconShoppingBag },
   { id: "cocina", texto: "Cocina", ruta: "/cocina", icono: IconToolsKitchen2 },
   { id: "cuentas", texto: "Cuentas", ruta: "/cuentas", icono: IconReceipt2 },
+  { id: "whatsapp", texto: "WhatsApp", ruta: "/whatsapp", icono: IconBrandWhatsapp, soloNoCocina: true },
   {
     id: "caja",
     texto: "Caja",
@@ -102,7 +104,9 @@ export function RielNavegacion({
           backgroundColor: tema.superficie,
         }}
       >
-        <View style={{ flexDirection: "row", gap: 4 }}>{items.map(boton)}</View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+          {items.map(boton)}
+        </ScrollView>
         {salirBtn}
       </View>
     );
