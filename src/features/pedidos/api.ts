@@ -345,6 +345,26 @@ export async function fetchPedidosAbiertos(
   })) as Pedido[];
 }
 
+export async function fetchLlevarAbiertos(negocioId: string) {
+  const { data, error } = await supabase
+    .from("pedidos")
+    .select("id, folio, nombre_cliente, total, created_at")
+    .eq("negocio_id", negocioId)
+    .eq("tipo", "llevar")
+    .eq("estado", "abierto")
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    folio: Number(p.folio),
+    nombre: p.nombre_cliente ?? null,
+    total: Number(p.total ?? 0),
+    creadaAt: p.created_at,
+    pedidoClave: `llevar-${p.id}`,
+  }));
+}
+
 export async function fetchCuentas(
   negocioId: string,
   desdeISO: string,

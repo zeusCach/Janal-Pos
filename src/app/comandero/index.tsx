@@ -248,7 +248,9 @@ export default function Comandero() {
           negocioId,
           pedidoSnapshot,
           { id: empleado.id, pin: empleado.pin },
-          !pedidoSnapshot.pedidoId ? nombreClienteActivo : null,
+          tipoPedido === "llevar" && !pedidoSnapshot.pedidoId
+            ? { nombreCliente: nombreClienteActivo }
+            : undefined,
         );
         let claveFinal = clave;
         if (id && tipoPedido === "llevar" && clave !== `llevar-${id}`) {
@@ -350,7 +352,14 @@ export default function Comandero() {
     setAviso(null);
     try {
       const cred = { id: empleado.id, pin: empleado.pin };
-      const id = await guardarPedido(negocioId, pedido, cred);
+      const id = await guardarPedido(
+        negocioId,
+        pedido,
+        cred,
+        pedido.tipo === "llevar" && !pedido.pedidoId
+          ? { nombreCliente: nombreClienteActivo }
+          : undefined,
+      );
       const pedidoId = id ?? pedido.pedidoId;
       if (!pedidoId) throw new Error("No se pudo crear la cuenta");
 

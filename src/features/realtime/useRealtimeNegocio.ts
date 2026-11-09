@@ -35,6 +35,7 @@ export function useRealtimeNegocio(negocioId: string | null) {
         },
         () => {
           qc.invalidateQueries({ queryKey: ["abiertos", negocioId] });
+          qc.invalidateQueries({ queryKey: ["llevar-abiertos", negocioId] });
           qc.invalidateQueries({ queryKey: ["cuentas", negocioId] });
         },
       )
