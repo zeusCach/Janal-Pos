@@ -132,14 +132,46 @@ export function ticketHtml(t: Ticket) {
 </html>`;
 }
 
-export function mensajeWhatsApp(t: Ticket, enlace: string) {
+export function mensajeWhatsApp(t: Ticket) {
+  const { subtotal, iva, total } = desglose(t);
+  const lineas = t.items.map((i) => {
+    const base = `${i.cantidad}x ${i.nombre} — ${money(i.precio * i.cantidad)}`;
+    return i.comentario ? `${base}\n   * ${i.comentario}` : base;
+  });
+
+  const pago =
+    t.estado === "cobrado"
+      ? [
+          `Pago: ${METODO[t.metodo ?? ""] ?? "—"}`,
+          ...(t.metodo === "efectivo"
+            ? [
+                `Recibido: ${money(t.recibido ?? 0)}`,
+                `Cambio: ${money(t.cambio ?? 0)}`,
+              ]
+            : []),
+        ]
+      : [];
+
   return [
-    `*${t.negocioNombre}* · Folio ${t.folio}`,
-    `${titulo(t)} · ${t.estado === "cobrado" ? "Cobrado" : "Pedido abierto"}`,
+    `*${t.negocioNombre}*`,
+    `Folio ${t.folio} · ${titulo(t)}`,
+    ESTADO[t.estado],
+    `Fecha: ${t.fecha}`,
     `Atendió: ${t.atendio ?? "—"}`,
-    `Total: ${money(desglose(t).total)}`,
-    `Su ticket en PDF: ${enlace}`,
-  ].join("\n");
+    t.cobro ? `Cobró: ${t.cobro}` : null,
+    "",
+    ...lineas,
+    "",
+    `Subtotal: ${money(subtotal)}`,
+    `IVA (${Math.round(TASA_IVA * 100)}%): ${money(iva)}`,
+    t.propina > 0 ? `Propina: ${money(t.propina)}` : null,
+    `*Total: ${money(total)}*`,
+    ...pago,
+    "",
+    "Muchas gracias por su preferencia",
+  ]
+    .filter((l) => l !== null)
+    .join("\n");
 }
 
 // PDF en tableta (expo-print) y en web (window.print al guardar como PDF).
