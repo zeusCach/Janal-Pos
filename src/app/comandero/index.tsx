@@ -23,6 +23,7 @@ import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
 import {
   IconArrowLeft,
+  IconBrandWhatsapp,
   IconCash,
   IconChevronRight,
   IconLogout,
@@ -510,6 +511,14 @@ export default function Comandero() {
             paddingBottom: insets.bottom + 24,
           }}
         >
+          {empleado?.rol !== "cocinero" && (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/whatsapp")}
+              style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 14,
+                borderRadius: 12, backgroundColor: tema.superficie }}>
+              <IconBrandWhatsapp size={20} color={tema.acento} />
+              <Text style={{ color: tema.texto, fontWeight: "600" }}>WhatsApp Business</Text>
+            </Pressable>
+          )}
           <Pressable
             onPress={elegirLlevar}
             style={({ pressed }) => ({

@@ -34,6 +34,7 @@ export type Pedido = {
   mesaNumero: number | null;
   lineas: Linea[];
   domicilio?: DatosDomicilio;
+  whatsapp?: { id: string; mensaje: string; mensajesIds?: string[] };
   nombreCliente?: string | null;
   folio?: number | null;
 };
@@ -49,6 +50,7 @@ type Estado = {
     mesaNumero?: number;
     clave?: string;
     domicilio?: DatosDomicilio;
+    whatsapp?: Pedido["whatsapp"];
   }) => void;
   agregar: (linea: Omit<Linea, "key" | "cantidad" | "comentario">) => void;
   cambiarCantidad: (key: string, delta: number) => void;
@@ -78,7 +80,7 @@ export const useCarrito = create<Estado>()((set, get) => {
     pedidos: {},
     activa: null,
 
-    abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada, domicilio }) => {
+    abrir: ({ tipo, mesaId, mesaNumero, clave: claveForzada, domicilio, whatsapp }) => {
       const clave =
         claveForzada ??
         (tipo === "mesa"
@@ -97,6 +99,7 @@ export const useCarrito = create<Estado>()((set, get) => {
                 mesaId: mesaId ?? null,
                 mesaNumero: mesaNumero ?? null,
                 domicilio,
+                whatsapp,
                 nombreCliente: null,
                 folio: null,
                 lineas: [],
@@ -172,7 +175,10 @@ export const useCarrito = create<Estado>()((set, get) => {
     hidratar: (lista) =>
       set((s) => {
         const pedidos = { ...s.pedidos };
-        for (const p of lista) pedidos[p.clave] = p;
+        for (const p of lista) {
+          const whatsapp = p.whatsapp ?? pedidos[p.clave]?.whatsapp;
+          pedidos[p.clave] = whatsapp ? { ...p, whatsapp } : p;
+        }
         return { pedidos };
       }),
 

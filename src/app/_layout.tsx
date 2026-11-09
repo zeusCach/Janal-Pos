@@ -4,7 +4,7 @@ import { useEmpleado } from "@/features/empleados/sesion";
 import { useActualizacion } from "@/hooks/useActualizacion";
 import { tema } from "@/theme/tema";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Stack, useRouter, useSegments } from "expo-router";
+import { Stack, useGlobalSearchParams, useRouter, useSegments } from "expo-router";
 import { useEffect } from "react";
 import { ActivityIndicator, View, useWindowDimensions } from "react-native";
 
@@ -14,6 +14,7 @@ export default function RootLayout() {
   const { session, cargando } = useSesion();
   const empleado = useEmpleado((s) => s.empleado);
   const segments = useSegments();
+  const { pedidoWhatsapp, borradorWhatsapp } = useGlobalSearchParams<{ pedidoWhatsapp?: string; borradorWhatsapp?: string }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const actualizacion = useActualizacion();
@@ -47,13 +48,15 @@ export default function RootLayout() {
     if (
       esMovil &&
       !enComandero &&
+      grupo !== "whatsapp" &&
+      !(grupo === undefined && (pedidoWhatsapp || borradorWhatsapp)) &&
       grupo !== "cocina" &&
       grupo !== "cuentas" &&
       grupo !== "caja"
     ) {
       router.replace("/comandero");
     }
-  }, [session, empleado, cargando, segments, width]);
+  }, [session, empleado, cargando, segments, width, pedidoWhatsapp, borradorWhatsapp, router]);
 
   if (cargando) {
     return (
