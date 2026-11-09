@@ -4,6 +4,8 @@ import type { Pedido } from "./carrito";
 export type Ticket = {
   pedidoId: string;
   negocioId: string;
+  negocioNombre: string;
+  logoUrl: string | null;
   folio: number;
   tipo: "mesa" | "llevar";
   mesaNumero: number | null;
@@ -68,12 +70,7 @@ const itemsDe = (p: Pedido) =>
       comentario: l.comentario || null,
     }));
 
-export async function guardarPedido(
-  negocioId: string,
-  p: Pedido,
-  cred: Cred,
-  nombreCliente?: string | null,
-) {
+export async function guardarPedido(negocioId: string, p: Pedido, cred: Cred) {
   const { data, error } = await supabase.rpc("guardar_pedido_pin", {
     p_negocio: negocioId,
     p_empleado: cred.id,
@@ -82,7 +79,6 @@ export async function guardarPedido(
     p_tipo: p.tipo,
     p_mesa_id: p.tipo === "mesa" ? p.mesaId : null,
     p_items: itemsDe(p),
-    p_nombre_cliente: p.tipo === "llevar" ? (nombreCliente ?? null) : null,
   });
   if (error) throw error;
 
@@ -201,6 +197,7 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
       id, negocio_id, folio, tipo, estado, total, propina, metodo_pago, recibido, cambio,
       created_at, cobrado_at,
       mesas(numero),
+      negocios(nombre, logo_url),
       empleados!pedidos_empleado_id_fkey(nombre),
       comandas(enviada_at, empleados(nombre)),
       pedido_items(anulada, cantidad, precio_unitario, comentario, productos(nombre), carnes(nombre))
@@ -237,6 +234,8 @@ export async function fetchTicket(pedidoId: string): Promise<Ticket> {
   return {
     pedidoId: p.id,
     negocioId: p.negocio_id,
+    negocioNombre: p.negocios?.nombre ?? "",
+    logoUrl: p.negocios?.logo_url ?? null,
     folio: Number(p.folio),
     tipo: p.tipo,
     mesaNumero: p.mesas?.numero ?? null,
@@ -379,24 +378,4 @@ export async function pasarACaja(
   const r = data as { ok: boolean; error?: string };
   if (!r.ok) throw new Error(r.error ?? "No se pudo pasar la cuenta");
   return r;
-}
-
-export async function fetchLlevarAbiertos(negocioId: string) {
-  const { data, error } = await supabase
-    .from("pedidos")
-    .select("id, folio, nombre_cliente, total, created_at")
-    .eq("negocio_id", negocioId)
-    .eq("tipo", "llevar")
-    .eq("estado", "abierto")
-    .order("created_at", { ascending: true });
-  if (error) throw error;
-
-  return (data ?? []).map((p: any) => ({
-    id: p.id,
-    folio: Number(p.folio),
-    nombre: p.nombre_cliente ?? null,
-    total: Number(p.total ?? 0),
-    creadaAt: p.created_at,
-    pedidoClave: `llevar-${p.id}`,
-  }));
 }

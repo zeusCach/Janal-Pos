@@ -7,12 +7,12 @@ import {
   ticketHtml,
   titulo,
 } from "@/features/pedidos/ticket";
-import { tema } from "@/theme/tema";
 import {
   IconBrandWhatsapp,
   IconFileTypePdf,
   IconPrinter,
 } from "@/theme/iconos";
+import { tema } from "@/theme/tema";
 import * as Sharing from "expo-sharing";
 import { useState, type ReactNode } from "react";
 import {
@@ -115,6 +115,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
     onClose();
   }
 
+  // Impresión en térmica o en el diálogo del navegador (solo uso interno, no se envía al cliente)
   async function imprimir() {
     if (!ticket) return;
     setAccion("print");
@@ -128,8 +129,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
     }
   }
 
-  // Tableta: PDF adjunto con el menú del sistema.
-  // Web: el diálogo de impresión, donde se elige "Guardar como PDF".
+  // PDF para el cliente. Tableta: menú del sistema. Web: diálogo de impresión → Guardar como PDF.
   async function pdf() {
     if (!ticket) return;
     setAccion("share");
@@ -156,6 +156,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
     }
   }
 
+  // WhatsApp: se sube el PDF y se manda el enlace firmado, nunca el HTML
   async function enviarWhatsApp() {
     if (!ticket) return;
     const limpio = numero.replace(/\D/g, "");
@@ -246,7 +247,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
               }}
             >
               <Fila etiqueta="Pedido" valor={titulo(ticket)} />
-              <Fila etiqueta="Atendió" valor={ticket.atendio ?? "â€”"} />
+              <Fila etiqueta="Atendió" valor={ticket.atendio ?? "—"} />
               {ticket.cobro && <Fila etiqueta="Cobró" valor={ticket.cobro} />}
               <Fila etiqueta="Total" valor={money(ticket.total)} grande />
             </View>
@@ -272,7 +273,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
                     <IconFileTypePdf size={18} color={tema.texto} />
                   )}
                   <Text style={{ color: tema.texto, fontSize: 14 }}>
-                    {esWeb ? "Guardar PDF" : "PDF"}
+                    {esWeb ? "Guardar PDF" : "Compartir PDF"}
                   </Text>
                 </Boton>
               </View>
@@ -334,9 +335,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
                 </Pressable>
               </View>
               <Text style={{ color: tema.textoMuted, fontSize: 11 }}>
-                {esWeb
-                  ? "En web se envía el ticket como enlace HTML, válido 7 días."
-                  : "Envía un enlace al PDF, válido 7 días. Para adjuntar el archivo directamente, usa PDF."}
+                Envía un enlace al PDF, válido 7 días.
               </Text>
             </View>
 

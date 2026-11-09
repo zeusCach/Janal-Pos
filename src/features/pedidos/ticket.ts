@@ -1,7 +1,12 @@
+// src/features/pedidos/ticket.ts
 import { supabase } from "@/lib/supabase";
 import * as Print from "expo-print";
 import { Platform } from "react-native";
 import type { Ticket } from "./api";
+
+// IVA: 0 por ahora. Cuando el cliente lo confirme, cambiar a 0.16
+// y decidir si los precios ya lo incluyen (ver desglose abajo).
+export const TASA_IVA = 0;
 
 const money = (n: number) => `$${Number(n).toFixed(2)}`;
 
@@ -11,17 +16,17 @@ const METODO: Record<string, string> = {
   transferencia: "Transferencia",
 };
 
-export type Archivo = {
-  blob: Blob;
-  ext: "pdf" | "html";
-  tipo: string;
-  uri?: string;
-};
-
 const ESTADO: Record<Ticket["estado"], string> = {
   abierto: "PEDIDO ABIERTO · SIN COBRAR",
   cobrado: "COBRADO",
   cancelado: "CANCELADO",
+};
+
+export type Archivo = {
+  blob: Blob;
+  ext: "pdf";
+  tipo: string;
+  uri?: string;
 };
 
 const escapar = (s: string) =>
@@ -34,7 +39,17 @@ const escapar = (s: string) =>
 export const titulo = (t: Ticket) =>
   t.tipo === "mesa" ? `Mesa ${t.mesaNumero}` : "Para llevar";
 
-export function ticketHtml(t: Ticket, negocio = "Taquería") {
+// Desglose: los precios se capturan SIN IVA; el IVA se suma al total.
+function desglose(t: Ticket) {
+  const subtotal = t.subtotal;
+  const iva = +(subtotal * TASA_IVA).toFixed(2);
+  const total = +(subtotal + iva + t.propina).toFixed(2);
+  return { subtotal, iva, total };
+}
+
+export function ticketHtml(t: Ticket) {
+  const { subtotal, iva, total } = desglose(t);
+
   const filas = t.items
     .map(
       (i) => `
@@ -71,7 +86,8 @@ export function ticketHtml(t: Ticket, negocio = "Taquería") {
   <style>
     @page { margin: 6mm; }
     body { font-family: -apple-system, Helvetica, Arial, sans-serif; color: #111; margin: 0; padding: 16px; }
-    .wrap { max-width: 300px; margin: 0 auto; }
+    .wrap { width: 300px; max-width: 100%; margin: 0 auto; }
+    .logo { display: block; max-width: 90px; max-height: 90px; margin: 0 auto 6px; }
     h1 { font-size: 18px; text-align: center; margin: 0; }
     .sub { text-align: center; font-size: 12px; color: #444; margin-top: 2px; }
     .estado { text-align: center; font-size: 11px; font-weight: 700; margin: 8px 0; letter-spacing: .5px; }
@@ -88,7 +104,8 @@ export function ticketHtml(t: Ticket, negocio = "Taquería") {
 </head>
 <body>
   <div class="wrap">
-    <h1>${escapar(negocio)}</h1>
+    ${t.logoUrl ? `<img class="logo" src="${escapar(t.logoUrl)}" alt="" />` : ""}
+    <h1>${escapar(t.negocioNombre)}</h1>
     <div class="sub">Folio ${t.folio} · ${titulo(t)}</div>
     <div class="estado">${ESTADO[t.estado]}</div>
 
@@ -101,52 +118,50 @@ export function ticketHtml(t: Ticket, negocio = "Taquería") {
     <table>${filas}</table>
 
     <div class="bloque">
-      <div class="fila"><span>Subtotal</span><span>${money(t.subtotal)}</span></div>
-      <div class="fila total"><span>Total</span><span>${money(t.total)}</span></div>
+      <div class="fila"><span>Subtotal</span><span>${money(subtotal)}</span></div>
+      <div class="fila"><span>IVA (${Math.round(TASA_IVA * 100)}%)</span><span>${money(iva)}</span></div>
       ${t.propina > 0 ? `<div class="fila"><span>Propina</span><span>${money(t.propina)}</span></div>` : ""}
+      <div class="fila total"><span>Total</span><span>${money(total)}</span></div>
     </div>
 
     ${pago}
 
-    <div class="pie">Gracias por tu visita</div>
+    <div class="pie">Muchas gracias por su preferencia</div>
   </div>
 </body>
 </html>`;
 }
 
-export function mensajeWhatsApp(t: Ticket, enlace?: string) {
+export function mensajeWhatsApp(t: Ticket, enlace: string) {
   return [
-    `*Taquería* · Folio ${t.folio}`,
+    `*${t.negocioNombre}* · Folio ${t.folio}`,
     `${titulo(t)} · ${t.estado === "cobrado" ? "Cobrado" : "Pedido abierto"}`,
     `Atendió: ${t.atendio ?? "—"}`,
-    `Total: ${money(t.total)}`,
-    enlace ? `Ticket PDF: ${enlace}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n");
+    `Total: ${money(desglose(t).total)}`,
+    `Su ticket en PDF: ${enlace}`,
+  ].join("\n");
 }
 
-// En la tableta: PDF real. En la web: el mismo ticket en HTML,
-// porque no hay generador de PDF en el navegador.
+// PDF en tableta (expo-print) y en web (window.print al guardar como PDF).
+// Sin HTML al cliente: lo que se comparte siempre es el PDF.
 export async function archivoParaEnvio(t: Ticket): Promise<Archivo> {
   if (Platform.OS === "web") {
-    return {
-      blob: new Blob([ticketHtml(t)], { type: "text/html;charset=utf-8" }),
-      ext: "html",
-      tipo: "text/html",
-    };
+    throw new Error("En web usa Guardar PDF desde el diálogo de impresión.");
   }
-  const { uri } = await Print.printToFileAsync({ html: ticketHtml(t) });
+  const { uri } = await Print.printToFileAsync({
+    html: ticketHtml(t),
+    width: 226,
+  });
   const blob = await (await fetch(uri)).blob();
   return { blob, ext: "pdf", tipo: "application/pdf", uri };
 }
 
 export async function subirTicket(t: Ticket, a: Archivo) {
-  const path = `${t.negocioId}/folio-${t.folio}-${Date.now()}.${a.ext}`;
+  const path = `${t.negocioId}/folio-${t.folio}-${Date.now()}.pdf`;
 
   const { error } = await supabase.storage
     .from("tickets")
-    .upload(path, a.blob, { contentType: a.tipo });
+    .upload(path, a.blob, { contentType: "application/pdf" });
   if (error) throw error;
 
   const { data, error: errEnlace } = await supabase.storage
