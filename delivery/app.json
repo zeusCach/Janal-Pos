@@ -1,0 +1,28 @@
+{
+  "expo": {
+    "name": "Janal for Delivery",
+    "slug": "janal-for-delivery",
+    "version": "0.1.0",
+    "scheme": "janaldelivery",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F7F8F4",
+    "ios": {
+      "bundleIdentifier": "com.janal.delivery"
+    },
+    "android": {
+      "package": "com.janal.delivery"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Janal usa tu ubicación para iniciar la ruta hacia el pedido."
+        }
+      ]
+    ],
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
+  }
+}
