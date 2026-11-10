@@ -478,13 +478,11 @@ export default function Comandero() {
             />
             <View style={{ flex: 1 }}>
               <Text
-                numberOfLines={1}
                 style={{ color: tema.textoSec, fontSize: 12 }}
               >
                 {nombreNegocio.data ?? ""}
               </Text>
               <Text
-                numberOfLines={1}
                 style={{ color: tema.texto, fontSize: 18, fontWeight: "700" }}
               >
                 {empleado?.nombre}
@@ -716,7 +714,6 @@ export default function Comandero() {
                       />
                     </View>
                     <Text
-                      numberOfLines={1}
                       style={{
                         color: at ? tema.textoSec : tema.textoMuted,
                         fontSize: 12,
@@ -1041,7 +1038,7 @@ export default function Comandero() {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                maxHeight: "60%",
+                maxHeight: "80%",
                 paddingTop: 18,
                 paddingHorizontal: 18,
                 paddingBottom: insets.bottom + 18,
@@ -1085,10 +1082,8 @@ export default function Comandero() {
                     key={c.id}
                     onPress={() => agregar(pendiente, c)}
                     style={({ pressed }) => ({
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 10,
+                      alignItems: "stretch",
+                      gap: 4,
                       minHeight: 56,
                       paddingHorizontal: 16,
                       paddingVertical: 10,
@@ -1097,7 +1092,7 @@ export default function Comandero() {
                       opacity: pressed ? 0.8 : 1,
                     })}
                   >
-                    <Text style={{ flex: 1, minWidth: 0, color: tema.texto, fontSize: 16 }}>
+                    <Text style={{ color: tema.texto, fontSize: 16 }}>
                       {c.nombre}
                     </Text>
                     {Number(c.precio_extra) > 0 && (

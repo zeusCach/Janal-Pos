@@ -5,10 +5,12 @@ import {
   IconCreditCard,
 } from "@/theme/iconos";
 import { useEffect, useState } from "react";
+import { useEsMovil } from "@/hooks/useAnchoPantalla";
 import {
   ActivityIndicator,
   Modal,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -65,6 +67,7 @@ export function ModalCobro({
   onCobrar,
   onClose,
 }: Props) {
+  const compacto = useEsMovil();
   const [metodo, setMetodo] = useState<Metodo>("efectivo");
   const [recibidoTxt, setRecibidoTxt] = useState("");
   const [propinaTxt, setPropinaTxt] = useState("");
@@ -95,14 +98,12 @@ export function ModalCobro({
           backgroundColor: "rgba(0,0,0,0.6)",
           justifyContent: "center",
           alignItems: "center",
-          padding: 24,
+          padding: compacto ? 12 : 24,
         }}
       >
-        <View
-          style={{
-            width: 420,
-            maxWidth: "100%",
-            padding: 20,
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ width: 420, maxWidth: "100%", maxHeight: "100%", flexGrow: 0 }}
+          contentContainerStyle={{
+            padding: compacto ? 14 : 20,
             gap: 14,
             borderRadius: 14,
             borderWidth: 1,
@@ -113,6 +114,8 @@ export function ModalCobro({
           <View
             style={{
               flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
               justifyContent: "space-between",
               alignItems: "center",
             }}
@@ -129,7 +132,7 @@ export function ModalCobro({
             </Text>
           </View>
 
-          <View style={{ flexDirection: "row", gap: 6 }}>
+          <View style={{ flexDirection: compacto ? "column" : "row", gap: 6 }}>
             {METODOS.map(({ id, nombre, Icono }) => {
               const activo = metodo === id;
               return (
@@ -139,7 +142,8 @@ export function ModalCobro({
                   style={[
                     boton(activo),
                     {
-                      flex: 1,
+                      flex: compacto ? undefined : 1,
+                      minHeight: 44,
                       flexDirection: "row",
                       justifyContent: "center",
                       alignItems: "center",
@@ -152,6 +156,7 @@ export function ModalCobro({
                     style={{
                       color: activo ? "#fff" : tema.texto,
                       fontSize: 13,
+                      flexShrink: 1,
                     }}
                   >
                     {nombre}
@@ -163,7 +168,7 @@ export function ModalCobro({
 
           {esEfectivo && (
             <View style={{ gap: 10 }}>
-              <View style={{ flexDirection: "row", gap: 6 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                 <Pressable
                   onPress={() => setRecibidoTxt(String(total))}
                   style={boton(false)}
@@ -193,6 +198,8 @@ export function ModalCobro({
               <View
                 style={{
                   flexDirection: "row",
+                  flexWrap: "wrap",
+                  gap: 8,
                   justifyContent: "space-between",
                 }}
               >
@@ -265,7 +272,7 @@ export function ModalCobro({
               )}
             </Pressable>
           </View>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );

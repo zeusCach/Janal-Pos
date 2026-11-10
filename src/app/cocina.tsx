@@ -6,6 +6,7 @@ import {
     type EstadoComanda,
 } from "@/features/cocina/api";
 import { useEmpleado } from "@/features/empleados/sesion";
+import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { tema } from "@/theme/tema";
 import { IconArrowLeft } from "@/theme/iconos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ import {
     View,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const COLUMNAS: { estado: EstadoComanda; titulo: string; color: string }[] = [
   { estado: "pendiente", titulo: "Pendientes", color: "#E5736F" },
@@ -52,6 +54,9 @@ const SIGUIENTE: Record<
 };
 
 export default function Cocina() {
+  const compacto = !useEsEscritorio();
+  const insets = useSafeAreaInsets();
+  const [estadoVisible, setEstadoVisible] = useState<EstadoComanda>("pendiente");
   const router = useRouter();
   const qc = useQueryClient();
   const empleado = useEmpleado((s) => s.empleado);
@@ -101,7 +106,7 @@ export default function Cocina() {
   const rol = empleado?.rol ?? "";
 
   return (
-    <View style={{ flex: 1, backgroundColor: tema.fondo }}>
+    <View style={{ flex: 1, backgroundColor: tema.fondo, paddingTop: compacto ? insets.top : 0, paddingBottom: compacto ? insets.bottom : 0 }}>
       {/* Barra superior */}
       <View
         style={{
@@ -109,7 +114,10 @@ export default function Cocina() {
           alignItems: "center",
           justifyContent: "space-between",
           paddingHorizontal: 20,
-          height: 56,
+          minHeight: 56,
+          paddingVertical: 8,
+          flexWrap: "wrap",
+          gap: 8,
           borderBottomWidth: 1,
           borderColor: tema.borde,
         }}
@@ -177,8 +185,19 @@ export default function Cocina() {
       )}
 
       {lista.length > 0 && (
-        <View style={{ flex: 1, flexDirection: "row", gap: 16, padding: 16 }}>
-          {COLUMNAS.map((col) => {
+        <View style={{ flex: 1, flexDirection: compacto ? "column" : "row", gap: 12, padding: compacto ? 12 : 16 }}>
+          {compacto && (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+              {COLUMNAS.map(({ estado, titulo }) => (
+                <Pressable key={estado} accessibilityRole="tab" accessibilityState={{ selected: estadoVisible === estado }}
+                  onPress={() => setEstadoVisible(estado)} style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: "center",
+                    borderRadius: 8, backgroundColor: estadoVisible === estado ? tema.acentoSuave : tema.superficie }}>
+                  <Text style={{ color: tema.texto }}>{titulo} · {lista.filter((c) => c.estado === estado).length}</Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {COLUMNAS.filter((col) => !compacto || col.estado === estadoVisible).map((col) => {
             const items = lista.filter((c) => c.estado === col.estado);
             return (
               <View key={col.estado} style={{ flex: 1, gap: 12 }}>

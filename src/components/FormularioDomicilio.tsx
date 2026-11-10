@@ -117,11 +117,12 @@ export function FormularioDomicilio({
         <Text style={{ color: tema.peligro, fontSize: 13 }}>{error}</Text>
       )}
 
-      <View style={{ flexDirection: "row", gap: 8 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         <Pressable
           onPress={onCancelar}
           style={{
             flex: 1,
+            minWidth: 112,
             alignItems: "center",
             padding: 12,
             borderRadius: 10,
@@ -135,6 +136,7 @@ export function FormularioDomicilio({
           onPress={confirmar}
           style={{
             flex: 1,
+            minWidth: 112,
             alignItems: "center",
             padding: 12,
             borderRadius: 10,

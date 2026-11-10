@@ -127,7 +127,7 @@ export default function Whatsapp() {
                   style={({ pressed }) => [s.contacto, telefonoActivo === claveContacto(item) && s.contactoActivo, pressed && s.presionado]}>
                   <View style={s.avatar}><Text style={s.etiqueta}>{item.nombre?.trim().slice(0, 1).toUpperCase() || "+"}</Text></View>
                   <View style={s.flex}>
-                    <Text numberOfLines={1} style={s.etiqueta}>{nombreContacto(item)}</Text>
+                    <Text style={s.etiqueta}>{nombreContacto(item)}</Text>
                     <Text numberOfLines={1} style={s.secundario}>{item.mensaje}</Text>
                   </View>
                   <Text style={s.hora}>{hora(item.recibido_at)}</Text>

@@ -13,6 +13,7 @@ import {
   IconPrinter,
 } from "@/theme/iconos";
 import { tema } from "@/theme/tema";
+import { useEsMovil } from "@/hooks/useAnchoPantalla";
 import * as Sharing from "expo-sharing";
 import { useState, type ReactNode } from "react";
 import {
@@ -21,6 +22,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -57,11 +59,12 @@ function Fila({
   grande?: boolean;
 }) {
   return (
-    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 6 }}>
       <Text style={{ color: tema.textoSec, fontSize: 14 }}>{etiqueta}</Text>
       <Text
         style={{
           color: tema.texto,
+          flexShrink: 1,
           fontSize: grande ? 18 : 14,
           fontWeight: grande ? "600" : "400",
         }}
@@ -104,6 +107,7 @@ function Boton({
 }
 
 export function ModalTicket({ ticket, onClose }: Props) {
+  const compacto = useEsMovil();
   const [numero, setNumero] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [accion, setAccion] = useState<Accion>(null);
@@ -193,15 +197,13 @@ export function ModalTicket({ ticket, onClose }: Props) {
           backgroundColor: "rgba(0,0,0,0.6)",
           justifyContent: "center",
           alignItems: "center",
-          padding: 24,
+          padding: compacto ? 12 : 24,
         }}
       >
         {ticket && (
-          <View
-            style={{
-              width: 440,
-              maxWidth: "100%",
-              padding: 20,
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ width: 440, maxWidth: "100%", maxHeight: "100%", flexGrow: 0 }}
+            contentContainerStyle={{
+              padding: compacto ? 14 : 20,
               gap: 16,
               borderRadius: 18,
               borderWidth: 1,
@@ -251,8 +253,8 @@ export function ModalTicket({ ticket, onClose }: Props) {
               <Fila etiqueta="Total" valor={money(ticket.total)} grande />
             </View>
 
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: compacto ? "column" : "row", gap: 8 }}>
+              <View style={compacto ? undefined : { flex: 1 }}>
                 <Boton onPress={imprimir} disabled={ocupado}>
                   {accion === "print" ? (
                     <ActivityIndicator color={tema.texto} />
@@ -264,7 +266,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
                   </Text>
                 </Boton>
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={compacto ? undefined : { flex: 1 }}>
                 <Boton onPress={pdf} disabled={ocupado}>
                   {accion === "share" ? (
                     <ActivityIndicator color={tema.texto} />
@@ -284,7 +286,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
               <Text style={{ color: tema.textoSec, fontSize: 13 }}>
                 Enviar ticket por WhatsApp
               </Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flexDirection: compacto ? "column" : "row", gap: 8 }}>
                 <TextInput
                   keyboardType="phone-pad"
                   placeholder="10 dígitos"
@@ -292,7 +294,8 @@ export function ModalTicket({ ticket, onClose }: Props) {
                   value={numero}
                   onChangeText={setNumero}
                   style={{
-                    flex: 1,
+                    flex: compacto ? undefined : 1,
+                    minHeight: 44,
                     borderRadius: 12,
                     padding: 12,
                     fontSize: 16,
@@ -348,7 +351,7 @@ export function ModalTicket({ ticket, onClose }: Props) {
             >
               <Text style={{ color: tema.textoSec, fontSize: 14 }}>Cerrar</Text>
             </Pressable>
-          </View>
+          </ScrollView>
         )}
       </View>
     </Modal>

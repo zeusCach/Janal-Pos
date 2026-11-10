@@ -595,6 +595,7 @@ export default function Venta() {
                 style={({ pressed }) => ({
                   paddingVertical: 10,
                   maxWidth: "100%",
+                  width: !esEscritorio ? "100%" : undefined,
                   paddingHorizontal: 14,
                   borderRadius: 10,
                   backgroundColor: tema.superficie2,

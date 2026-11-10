@@ -8,6 +8,7 @@ import {
 } from "@/features/empleados/api";
 import type { Rol } from "@/features/empleados/sesion";
 import { quitarLogo, subirLogo } from "@/features/negocio/logo";
+import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
 import { tema } from "@/theme/tema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -43,6 +44,7 @@ type Props = {
 };
 
 export function PersonalPanel({ negocioId, dueno }: Props) {
+  const amplio = useEsEscritorio();
   const qc = useQueryClient();
 
   const nombreNegocio = useQuery({
@@ -270,9 +272,9 @@ export function PersonalPanel({ negocioId, dueno }: Props) {
       </View>
 
       {/* ================= PERSONAL ================= */}
-      <View style={{ flexDirection: "row", gap: 20, alignItems: "flex-start" }}>
+      <View style={{ flexDirection: amplio ? "row" : "column", gap: 20, alignItems: amplio ? "flex-start" : "stretch" }}>
         {/* Lista */}
-        <View style={{ flex: 1, gap: 10 }}>
+        <View style={{ flex: amplio ? 1 : undefined, gap: 10 }}>
           <Text
             style={{ color: tema.textoSec, fontSize: 13, letterSpacing: 0.4 }}
           >
@@ -419,7 +421,7 @@ export function PersonalPanel({ negocioId, dueno }: Props) {
         {/* Alta */}
         <View
           style={{
-            width: 340,
+            width: amplio ? 340 : "100%",
             gap: 14,
             padding: 18,
             borderRadius: 18,

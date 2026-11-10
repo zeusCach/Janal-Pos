@@ -26,7 +26,7 @@ export function PinPad({ onCompletar, error }: Props) {
   }
 
   return (
-    <View style={{ gap: 24, alignItems: "center" }}>
+    <View style={{ width: "100%", maxWidth: 292, gap: 24, alignItems: "center" }}>
       <View style={{ flexDirection: "row", gap: 16 }}>
         {[0, 1, 2, 3].map((i) => (
           <View
@@ -46,17 +46,17 @@ export function PinPad({ onCompletar, error }: Props) {
       )}
 
       <View
-        style={{ flexDirection: "row", flexWrap: "wrap", width: 292, gap: 14 }}
+        style={{ flexDirection: "row", flexWrap: "wrap", width: "100%", justifyContent: "space-between", rowGap: 14 }}
       >
         {TECLAS.map((t, i) => {
-          if (!t) return <View key={i} style={{ width: 88, height: 88 }} />;
+          if (!t) return <View key={i} style={{ width: "30%", aspectRatio: 1 }} />;
           return (
             <Pressable
               key={i}
               onPress={() => presionar(t)}
               style={{
-                width: 88,
-                height: 88,
+                width: "30%",
+                aspectRatio: 1,
                 borderRadius: 44,
                 backgroundColor: tema.superficie2,
                 alignItems: "center",

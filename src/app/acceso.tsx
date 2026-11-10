@@ -22,6 +22,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  ScrollView,
   Text,
   TextInput,
   View,
@@ -366,10 +367,9 @@ export default function Acceso() {
   // ---------- Celular: solo PIN, sin listas ni cierre ----------
   if (esMovil) {
     return (
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: tema.fondo,
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, backgroundColor: tema.fondo }}
+        contentContainerStyle={{
+          flexGrow: 1,
           paddingHorizontal: 20,
           paddingTop: 40,
           paddingBottom: 24,
@@ -388,7 +388,7 @@ export default function Acceso() {
         </Text>
         <PinPad onCompletar={identificar} error={error} />
         {verificando && <ActivityIndicator color={tema.textoSec} />}
-      </View>
+      </ScrollView>
     );
   }
 
@@ -440,7 +440,7 @@ export default function Acceso() {
           gap: esEscritorio ? 96 : 32,
         }}
       >
-        <View style={{ width: 320, alignItems: "center", gap: 20 }}>
+        <View style={{ width: 320, maxWidth: "100%", alignItems: "center", gap: 20 }}>
           <LogoNegocio
             url={logo.data}
             nombre={nombreNegocio.data ?? ""}
@@ -466,7 +466,7 @@ export default function Acceso() {
           {verificando && <ActivityIndicator color={tema.textoSec} />}
         </View>
 
-        <View style={{ width: 360, gap: 12 }}>
+        <View style={{ width: 360, maxWidth: "100%", gap: 12 }}>
           {identificado ? (
             <Animated.View entering={FadeIn.duration(180)} style={{ gap: 16 }}>
               <Encabezado texto="Confirmar entrada" />

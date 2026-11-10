@@ -70,13 +70,11 @@ export function ListaLlevar({ cuentas, ahora, onElegir }: Props) {
               })}
             >
               <Text
-                numberOfLines={1}
                 style={{ color: tema.texto, fontSize: 14, fontWeight: "600" }}
               >
                 #{c.folio}
               </Text>
               <Text
-                numberOfLines={1}
                 style={{ color: tema.textoSec, fontSize: 13 }}
               >
                 {c.nombre ?? "Sin nombre"}

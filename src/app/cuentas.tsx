@@ -14,6 +14,7 @@ import {
   type Ticket,
 } from "@/features/pedidos/api";
 import type { Pedido } from "@/features/pedidos/carrito";
+import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { tema } from "@/theme/tema";
 import { IconArrowLeft, IconCash } from "@/theme/iconos";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -28,6 +29,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Tab = "secciones" | "por_cobrar" | "cobradas" | "canceladas";
 
@@ -81,6 +83,8 @@ function aPedido(c: Cuenta): Pedido {
 }
 
 export default function Cuentas() {
+  const compacto = !useEsEscritorio();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const qc = useQueryClient();
   const empleado = useEmpleado((s) => s.empleado);
@@ -236,21 +240,25 @@ export default function Cuentas() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: tema.fondo }}>
+    <View style={{ flex: 1, backgroundColor: tema.fondo, paddingTop: compacto ? insets.top : 0, paddingBottom: compacto ? insets.bottom : 0 }}>
       {/* Barra superior */}
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
-          paddingHorizontal: 20,
-          height: 56,
+          flexWrap: "wrap",
+          gap: 8,
+          paddingHorizontal: compacto ? 12 : 20,
+          minHeight: 56,
+          paddingVertical: 8,
           borderBottomWidth: 1,
           borderColor: tema.borde,
         }}
       >
         <Pressable
-          onPress={() => router.back()}
+          accessibilityRole="button"
+          onPress={() => compacto && seleccionada ? setSeleccionadaId(null) : router.back()}
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
@@ -259,12 +267,12 @@ export default function Cuentas() {
           })}
         >
           <IconArrowLeft size={18} color={tema.textoSec} />
-          <Text style={{ color: tema.textoSec, fontSize: 14 }}>Venta</Text>
+          <Text style={{ color: tema.textoSec, fontSize: 14 }}>{compacto && seleccionada ? "Lista" : "Venta"}</Text>
         </Pressable>
         <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "600" }}>
           Cuentas
         </Text>
-        <View style={{ width: 140, alignItems: "flex-end" }}>
+        <View style={{ alignItems: "flex-end" }}>
           <EstadoSync ultimaActualizacion={ultimaCuentas} />
         </View>
       </View>
@@ -272,7 +280,7 @@ export default function Cuentas() {
       <View style={{ flex: 1, flexDirection: "row" }}>
         {/* IZQUIERDA: secciones y lista */}
         <View
-          style={{ width: 380, borderRightWidth: 1, borderColor: tema.borde }}
+          style={compacto ? { flex: 1, display: seleccionada ? "none" : "flex" } : { width: 380, borderRightWidth: 1, borderColor: tema.borde }}
         >
           <View
             style={{
@@ -297,7 +305,7 @@ export default function Cuentas() {
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
-                    height: 34,
+                    minHeight: 44,
                     paddingHorizontal: 12,
                     borderRadius: 8,
                     backgroundColor: activo ? tema.superficie2 : "transparent",
@@ -388,7 +396,7 @@ export default function Cuentas() {
         </View>
 
         {/* DERECHA: detalle de la cuenta */}
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0, display: compacto && !seleccionada ? "none" : "flex" }}>
           {!seleccionada ? (
             <View
               style={{
@@ -539,7 +547,7 @@ function Fila({
           <Text style={{ color: tema.texto, fontSize: 15, fontWeight: "600" }}>
             {titulo(c)}
           </Text>
-          <Text style={{ color, fontSize: 12 }} numberOfLines={1}>
+          <Text style={{ color, fontSize: 12 }}>
             {resumen}
           </Text>
         </View>
@@ -623,6 +631,8 @@ function Detalle({
           <View
             style={{
               flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 8,
               justifyContent: "space-between",
               alignItems: "flex-end",
             }}

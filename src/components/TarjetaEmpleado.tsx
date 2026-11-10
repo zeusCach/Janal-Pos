@@ -103,7 +103,6 @@ export function TarjetaEmpleado({
 
         <View style={{ flex: 1, gap: 2 }}>
           <Text
-            numberOfLines={1}
             style={{ color: tema.texto, fontSize: 17, fontWeight: "500" }}
           >
             {nombre}

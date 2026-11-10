@@ -1,4 +1,5 @@
 import { fetchReporteDia } from "@/features/empleados/api";
+import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
 import { tema } from "@/theme/tema";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -97,6 +98,7 @@ function Barra({
 }
 
 export function ReporteDia({ negocioId, empleado }: Props) {
+  const amplio = useEsEscritorio();
   const [diasAtras, setDiasAtras] = useState<0 | 1>(0);
 
   const q = useQuery({
@@ -119,6 +121,8 @@ export function ReporteDia({ negocioId, empleado }: Props) {
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 12,
           alignItems: "center",
           justifyContent: "space-between",
         }}
@@ -146,7 +150,7 @@ export function ReporteDia({ negocioId, empleado }: Props) {
             padding: 4,
             borderRadius: 12,
             backgroundColor: tema.superficie,
-            width: 200,
+            width: amplio ? 200 : "100%",
           }}
         >
           {[
@@ -191,10 +195,10 @@ export function ReporteDia({ negocioId, empleado }: Props) {
       {r && (
         <Animated.View
           entering={FadeIn.duration(180)}
-          style={{ flexDirection: "row", gap: 20, alignItems: "flex-start" }}
+          style={{ flexDirection: amplio ? "row" : "column", gap: 20, alignItems: amplio ? "flex-start" : "stretch" }}
         >
           {/* Izquierda: cifras y métodos de pago */}
-          <View style={{ flex: 1, gap: 16 }}>
+          <View style={{ flex: amplio ? 1 : undefined, gap: 16 }}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               <Dato etiqueta="Ventas" valor={String(r.ventas)} />
               <Dato etiqueta="Total vendido" valor={money(r.total)} />
@@ -256,7 +260,7 @@ export function ReporteDia({ negocioId, empleado }: Props) {
           </View>
 
           {/* Derecha: desglose por empleado */}
-          <View style={{ width: 360, gap: 12 }}>
+          <View style={{ width: amplio ? 360 : "100%", gap: 12 }}>
             <Text style={{ color: tema.textoSec, fontSize: 13 }}>
               Por empleado
             </Text>
