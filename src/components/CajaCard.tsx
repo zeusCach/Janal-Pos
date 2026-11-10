@@ -16,6 +16,7 @@ export function CajaCard({ caja }: { caja?: CajaResumen }) {
     <View
       style={{
         width: 360,
+        maxWidth: "100%",
         padding: 20,
         gap: 10,
         borderRadius: 20,
