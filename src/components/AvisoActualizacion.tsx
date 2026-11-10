@@ -3,12 +3,13 @@ import { tema } from "@/theme/tema";
 import { Pressable, Text, View } from "react-native";
 
 type Props = {
-  onActualizar: () => void;
+  nota: string | null;
+  onActualizar?: () => void;
   onCerrar: () => void;
 };
 
 // Aviso centrado con velo de fondo: se puede actualizar ahora o cerrarlo
-export function AvisoActualizacion({ onActualizar, onCerrar }: Props) {
+export function AvisoActualizacion({ nota, onActualizar, onCerrar }: Props) {
   return (
     <View
       style={{
@@ -43,13 +44,12 @@ export function AvisoActualizacion({ onActualizar, onCerrar }: Props) {
             <Text
               style={{ color: tema.texto, fontSize: 19, fontWeight: "700" }}
             >
-              Hay una actualización
+              {onActualizar ? "Hay una actualización" : "Novedades de Janal POS"}
             </Text>
             <Text
               style={{ color: tema.textoSec, fontSize: 14, lineHeight: 20 }}
             >
-              Ahora puedes reenviar mejor el ticket, con más claridad al
-              compartirlo.
+              {nota ?? "La nueva versión está lista para instalarse."}
             </Text>
           </View>
 
@@ -74,11 +74,11 @@ export function AvisoActualizacion({ onActualizar, onCerrar }: Props) {
             <Text
               style={{ color: tema.textoSec, fontSize: 15, fontWeight: "500" }}
             >
-              Después
+              {onActualizar ? "Después" : "Entendido"}
             </Text>
           </Pressable>
 
-          <Pressable
+          {onActualizar && <Pressable
             onPress={onActualizar}
             style={({ pressed }) => ({
               flex: 1,
@@ -92,7 +92,7 @@ export function AvisoActualizacion({ onActualizar, onCerrar }: Props) {
             <Text style={{ color: "#fff", fontSize: 15, fontWeight: "600" }}>
               Actualizar
             </Text>
-          </Pressable>
+          </Pressable>}
         </View>
       </View>
     </View>

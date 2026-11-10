@@ -1,4 +1,5 @@
 import { useEmpleado } from "@/features/empleados/sesion";
+import { useEsMovil } from "@/hooks/useAnchoPantalla";
 import {
   IconBrandWhatsapp,
   IconClock,
@@ -43,7 +44,10 @@ export function RielNavegacion({
   const router = useRouter();
   const salir = useEmpleado((s) => s.salir);
   const rol = useEmpleado((s) => s.empleado?.rol);
-  const items = ITEMS.filter((i) => !(i.soloNoCocina && rol === "cocinero"));
+  const esMovil = useEsMovil();
+  const items = ITEMS.filter(
+    (i) => !(i.soloNoCocina && rol === "cocinero") && !(esMovil && i.id === "whatsapp"),
+  );
 
   const boton = (i: (typeof ITEMS)[number]) => {
     const Icono = i.icono;
@@ -51,9 +55,12 @@ export function RielNavegacion({
     return (
       <Pressable
         key={i.id}
+        accessibilityRole="button"
+        accessibilityState={{ selected: on }}
         onPress={() => router.navigate(i.ruta as never)}
         style={{
-          minWidth: horizontal ? 76 : 64,
+          minWidth: horizontal ? 70 : 64,
+          flexShrink: 0,
           paddingVertical: 8,
           paddingHorizontal: 6,
           alignItems: "center",
@@ -72,12 +79,14 @@ export function RielNavegacion({
 
   const salirBtn = (
     <Pressable
+      accessibilityRole="button"
       onPress={() => {
         salir();
         router.replace("/acceso");
       }}
       style={{
-        minWidth: horizontal ? 76 : 64,
+        minWidth: 64,
+        flexShrink: 0,
         paddingVertical: 8,
         paddingHorizontal: 6,
         alignItems: "center",
@@ -104,7 +113,8 @@ export function RielNavegacion({
           backgroundColor: tema.superficie,
         }}
       >
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 4 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1, minWidth: 0 }}
+          contentContainerStyle={{ gap: 4, alignItems: "center" }}>
           {items.map(boton)}
         </ScrollView>
         {salirBtn}

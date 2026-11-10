@@ -23,10 +23,11 @@ import {
 import { totalPedido } from "@/features/pedidos/calculos";
 import { useCarrito, type Linea, type Pedido } from "@/features/pedidos/carrito";
 import { useRealtimeNegocio } from "@/features/realtime/useRealtimeNegocio";
-import { useEsEscritorio } from "@/hooks/useAnchoPantalla";
+import { useEsEscritorio, useEsMovil } from "@/hooks/useAnchoPantalla";
 import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
 import {
+  IconArrowLeft,
   IconCash,
   IconLock,
   IconMinus,
@@ -50,6 +51,7 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const ESTADO_COLOR: Record<string, string> = {
   libre: "#3FB27F",
@@ -71,6 +73,7 @@ export default function Venta() {
     tipo?: string;
     mesaId?: string;
     mesaNumero?: string;
+    pedidoCuenta?: string;
     pedidoWhatsapp?: string;
     borradorWhatsapp?: string;
   }>();
@@ -80,6 +83,10 @@ export default function Venta() {
   const esCocina = empleado?.rol === "cocinero";
 
   const esEscritorio = useEsEscritorio();
+  const esMovil = useEsMovil();
+  const insets = useSafeAreaInsets();
+  const ventaDomicilio = params.tipo === "domicilio";
+  const [vistaMovil, setVistaMovil] = useState<"cuentas" | "menu" | "pedido">("menu");
   const [busqueda, setBusqueda] = useState("");
   const [buscando, setBuscando] = useState(false);
 
@@ -142,21 +149,21 @@ export default function Venta() {
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastSaveAt = useRef(0);
 
-  const pedidoWhatsapp = params.pedidoWhatsapp;
-  const whatsappAbierto = useRef<string | null>(null);
+  const pedidoSolicitado = params.pedidoCuenta ?? params.pedidoWhatsapp;
+  const pedidoAbierto = useRef<string | null>(null);
   useEffect(() => {
-    if (!pedidoWhatsapp || esCocina || !abiertos.data || whatsappAbierto.current === pedidoWhatsapp) return;
-    const remoto = abiertos.data.find((p) => p.pedidoId === pedidoWhatsapp && p.tipo === "domicilio");
+    if (!pedidoSolicitado || (esCocina && !params.pedidoCuenta) || !abiertos.data || pedidoAbierto.current === pedidoSolicitado) return;
+    const remoto = abiertos.data.find((p) => p.pedidoId === pedidoSolicitado);
     if (!remoto) return;
-    whatsappAbierto.current = pedidoWhatsapp;
+    pedidoAbierto.current = pedidoSolicitado;
     const { activa, pedidos, abrir, hidratar } = useCarrito.getState();
     if (activa === remoto.clave) return;
     if (!pedidos[remoto.clave]) {
       ultimoGuardado.current[remoto.clave] = firma(remoto.lineas);
       hidratar([remoto]);
     }
-    abrir({ tipo: "domicilio", clave: remoto.clave });
-  }, [pedidoWhatsapp, esCocina, abiertos.data]);
+    abrir({ tipo: remoto.tipo, clave: remoto.clave });
+  }, [pedidoSolicitado, params.pedidoCuenta, esCocina, abiertos.data]);
 
   // Abrir una cuenta que llega desde la pantalla de Cuentas
   useEffect(() => {
@@ -319,7 +326,8 @@ export default function Venta() {
     busqueda,
     categoriaActiva,
   );
-  const pedido = carrito.activa ? carrito.pedidos[carrito.activa] : null;
+  const pedidoActivo = carrito.activa ? carrito.pedidos[carrito.activa] : null;
+  const pedido = !esMovil || !pedidoSolicitado || pedidoActivo?.pedidoId === pedidoSolicitado ? pedidoActivo : null;
   const total = totalPedido(pedido?.lineas ?? []);
   const sinEnviar = pedido?.lineas.filter((l) => !l.enviada).length ?? 0;
 
@@ -461,7 +469,7 @@ export default function Venta() {
         borderColor: tema.borde,
       }}
     >
-      <View style={{ gap: 2 }}>
+      <View style={{ flex: 1, gap: 2 }}>
         <Text style={{ color: tema.texto, fontSize: 16, fontWeight: "600" }}>
           {nombreNegocio.data ?? ""}
         </Text>
@@ -471,9 +479,22 @@ export default function Venta() {
           </Text>
         )}
       </View>
+      {(esMovil || (ventaDomicilio && !esEscritorio)) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Volver"
+          onPress={() => router.canGoBack() ? router.back() : router.replace("/comandero")}
+          style={{ padding: 12 }}
+        >
+          <IconArrowLeft size={20} color={tema.texto} />
+        </Pressable>
+      )}
     </View>
   );
 
+  const ContenedorCategorias = esEscritorio ? ScrollView : View;
+  const ContenedorProductos = esEscritorio ? ScrollView : View;
+  const rejilla = { flexDirection: "row", flexWrap: "wrap", gap: esEscritorio ? 8 : 10, alignContent: "flex-start" } as const;
   const catalogoUI = (
     <>
       {buscando && (
@@ -498,11 +519,11 @@ export default function Venta() {
         />
       )}
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={{ flexGrow: 0 }}
-        contentContainerStyle={{ gap: 8 }}
+      <ContenedorCategorias
+        {...(!esEscritorio ? { style: rejilla } : {
+          horizontal: true, showsHorizontalScrollIndicator: false,
+          style: { flexGrow: 0, flexShrink: 0 }, contentContainerStyle: { gap: 8 },
+        })}
       >
         {categorias.map((c) => {
           const Icono = iconoDe(c.icono);
@@ -519,6 +540,7 @@ export default function Venta() {
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 8,
+                maxWidth: !esEscritorio ? "100%" : undefined,
                 paddingVertical: 10,
                 paddingHorizontal: 14,
                 borderRadius: 12,
@@ -534,6 +556,7 @@ export default function Venta() {
                   color: activa ? "#fff" : tema.texto,
                   fontSize: 14,
                   fontWeight: "500",
+                  flexShrink: 1,
                 }}
               >
                 {c.nombre}
@@ -541,7 +564,7 @@ export default function Venta() {
             </Pressable>
           );
         })}
-      </ScrollView>
+      </ContenedorCategorias>
 
       {busqueda.trim() !== "" && (
         <Text style={{ color: tema.textoSec, fontSize: 13 }}>
@@ -571,6 +594,7 @@ export default function Venta() {
                 onPress={() => agregarLinea(pendiente, c)}
                 style={({ pressed }) => ({
                   paddingVertical: 10,
+                  maxWidth: "100%",
                   paddingHorizontal: 14,
                   borderRadius: 10,
                   backgroundColor: tema.superficie2,
@@ -579,12 +603,10 @@ export default function Venta() {
                   opacity: pressed ? 0.8 : 1,
                 })}
               >
-                <Text style={{ color: tema.texto, fontSize: 14 }}>
-                  {c.nombre}
-                  {Number(c.precio_extra) > 0
-                    ? `  +$${Number(c.precio_extra)}`
-                    : ""}
-                </Text>
+                <Text style={{ color: tema.texto, fontSize: 14 }}>{c.nombre}</Text>
+                {Number(c.precio_extra) > 0 && (
+                  <Text style={{ color: tema.textoSec, fontSize: 13 }}>+${Number(c.precio_extra).toFixed(2)}</Text>
+                )}
               </Pressable>
             ))}
             <Pressable
@@ -599,14 +621,8 @@ export default function Venta() {
         </Animated.View>
       )}
 
-      <ScrollView
-        style={{ flex: 1 }}
-        contentContainerStyle={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: esEscritorio ? 8 : 10,
-          alignContent: "flex-start",
-        }}
+      <ContenedorProductos
+        {...(!esEscritorio ? { style: rejilla } : { style: { flex: 1 }, contentContainerStyle: rejilla })}
       >
         {productosVisibles.map((p, idx) => {
           const cat = categorias.find((c) => c.id === p.categoria_id);
@@ -619,7 +635,7 @@ export default function Venta() {
               onPress={() => tocarProducto(p)}
               disabled={!pedido}
               style={({ pressed }) => ({
-                width: compacto ? 136 : 156,
+                width: esMovil ? "48%" : compacto ? 136 : "31%",
                 padding: compacto ? 10 : 14,
                 gap: compacto ? 6 : 10,
                 borderRadius: 14,
@@ -658,7 +674,7 @@ export default function Venta() {
               </View>
               <View style={{ gap: 2 }}>
                 <Text
-                  numberOfLines={2}
+                  numberOfLines={esEscritorio ? 2 : undefined}
                   style={{
                     color: tema.texto,
                     fontSize: compacto ? 14 : 15,
@@ -668,13 +684,13 @@ export default function Venta() {
                   {p.nombre}
                 </Text>
                 <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-                  ${Number(p.precio)}
+                  ${esEscritorio ? Number(p.precio) : Number(p.precio).toFixed(2)}
                 </Text>
               </View>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </ContenedorProductos>
     </>
   );
 
@@ -683,6 +699,7 @@ export default function Venta() {
       <Pressable
         onPress={() => {
           carrito.abrir({ tipo: "llevar" });
+          setVistaMovil("menu");
           setPendiente(null);
         }}
         style={({ pressed }) => ({
@@ -718,6 +735,7 @@ export default function Venta() {
         onPress={() => {
           setPendiente(null);
           setFormDomicilio(true);
+          setVistaMovil("menu");
         }}
         style={({ pressed }) => ({
           flexDirection: "row",
@@ -762,6 +780,7 @@ export default function Venta() {
                   mesaId: m.id,
                   mesaNumero: m.numero,
                 });
+                setVistaMovil("menu");
                 setPendiente(null);
               }}
               style={({ pressed }) => ({
@@ -815,7 +834,7 @@ export default function Venta() {
           alignItems: "center",
         }}
       >
-        <Text style={{ color: tema.texto, fontSize: 17, fontWeight: "600" }}>
+        <Text style={{ flex: 1, color: tema.texto, fontSize: 17, fontWeight: "600" }}>
           {tituloPedido}
         </Text>
         {pedido && (
@@ -834,14 +853,25 @@ export default function Venta() {
           <Text style={{ color: tema.textoMuted, fontSize: 14 }}>
             {pedido
               ? "Toca un producto para agregarlo"
-              : "Elige mesa, para llevar o domicilio"}
+              : pedidoSolicitado
+                ? abiertos.isPending ? "Cargando pedido…" : abiertos.isError
+                  ? "No se pudo cargar el pedido" : "El pedido ya no está abierto"
+                : ventaDomicilio
+                ? "Vuelve al comandero para iniciar otro domicilio"
+                : "Elige mesa, para llevar o domicilio"}
           </Text>
+        )}
+        {!pedido && pedidoSolicitado && abiertos.isError && (
+          <Pressable accessibilityRole="button" onPress={() => void abiertos.refetch()} style={{ minHeight: 44, justifyContent: "center" }}>
+            <Text style={{ color: tema.acento }}>Reintentar</Text>
+          </Pressable>
         )}
 
         {pedido?.lineas.map((l) => (
           <LineaPedido
             key={l.key}
             linea={l}
+            movil={!esEscritorio}
             editando={editando === l.key}
             onMas={() => carrito.cambiarCantidad(l.key, 1)}
             onMenos={() => carrito.cambiarCantidad(l.key, -1)}
@@ -860,8 +890,10 @@ export default function Venta() {
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
           justifyContent: "space-between",
           alignItems: "center",
+          gap: 8,
           paddingTop: 12,
           borderTopWidth: 1,
           borderColor: tema.borde,
@@ -961,41 +993,65 @@ export default function Venta() {
     </View>
   );
 
+  const vistasCompactas = esMovil ? (["menu", "pedido"] as const) : (["cuentas", "menu", "pedido"] as const);
+  const vistaCompacta = esMovil && vistaMovil === "cuentas" ? "menu"
+    : !esMovil && !pedido && !formDomicilio && !pedidoSolicitado && vistaMovil === "menu" ? "cuentas"
+    : vistaMovil;
+  const mensajeWhatsapp = pedido?.whatsapp && (
+    <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 4, backgroundColor: tema.superficie }}>
+      <Text style={{ color: tema.textoSec, fontWeight: "600" }}>Mensaje de WhatsApp</Text>
+      {esEscritorio ? (
+        <ScrollView style={{ maxHeight: 96 }} nestedScrollEnabled>
+          <Text selectable style={{ color: tema.texto }}>{pedido.whatsapp.mensaje}</Text>
+        </ScrollView>
+      ) : <Text selectable style={{ color: tema.texto }}>{pedido.whatsapp.mensaje}</Text>}
+      {!!pedido.domicilio?.direccion && <Text style={{ color: tema.textoSec }}>Entrega · {pedido.domicilio.direccion}</Text>}
+    </View>
+  );
   const contenido = (
     <View style={{ flex: 1 }}>
       {barra}
-      {pedido?.whatsapp && (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, gap: 4, backgroundColor: tema.superficie }}>
-          <Text style={{ color: tema.textoSec, fontWeight: "600" }}>Mensaje de WhatsApp</Text>
-          <ScrollView style={{ maxHeight: 96 }} nestedScrollEnabled>
-            <Text selectable style={{ color: tema.texto }}>{pedido.whatsapp.mensaje}</Text>
-          </ScrollView>
-          {!!pedido.domicilio?.direccion && <Text style={{ color: tema.textoSec }}>Entrega · {pedido.domicilio.direccion}</Text>}
+      {esEscritorio && mensajeWhatsapp}
+      {!esEscritorio ? (
+        <View style={{ flex: 1, minHeight: 0, padding: 12, gap: 12 }}>
+          <View style={{ flexDirection: "row", gap: 6, padding: 4, borderRadius: 12, backgroundColor: tema.superficie }}>
+            {vistasCompactas.map((vista) => (
+              <Pressable key={vista} accessibilityRole="tab" accessibilityState={{ selected: vistaCompacta === vista }}
+                onPress={() => setVistaMovil(vista)} style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center",
+                  alignItems: "center", paddingHorizontal: 8, borderRadius: 8,
+                  backgroundColor: vistaCompacta === vista ? tema.acentoSuave : "transparent" }}>
+                <Text style={{ color: tema.texto, fontSize: 14, fontWeight: "600", textAlign: "center" }}>
+                  {vista === "cuentas" ? "Mesas y pedidos" : vista === "menu" ? "Menú" : `Pedido · $${total.toFixed(2)}`}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          {vistaCompacta === "cuentas" || (vistaCompacta === "menu" && (pedido || formDomicilio)) ? (
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1 }}
+              contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
+              {vistaCompacta === "cuentas" ? mesasUI : <>{mensajeWhatsapp}{catalogoUI}</>}
+            </ScrollView>
+          ) : pedidoPanel}
         </View>
-      )}
-      {esEscritorio ? (
+      ) : (
         <VentaEscritorio
           izquierda={catalogoUI}
           centro={mesasUI}
           derecha={pedidoPanel}
         />
-      ) : params.borradorWhatsapp || params.pedidoWhatsapp ? (
-        <View style={{ flex: 1, flexDirection: "column", gap: 12, padding: 12 }}>
-          <View style={{ flex: 1, gap: 8 }}>{catalogoUI}</View>
-          <View style={{ flex: 1 }}>{pedidoPanel}</View>
-        </View>
-      ) : (
-        <View style={{ flex: 1, flexDirection: "row", gap: 16, padding: 16 }}>
-          <View style={{ flex: 1, gap: 12 }}>{catalogoUI}</View>
-          <View style={{ width: 250, gap: 12 }}>{mesasUI}</View>
-          <View style={{ width: 320 }}>{pedidoPanel}</View>
-        </View>
       )}
     </View>
   );
 
   return (
-    <View style={{ flex: 1, backgroundColor: tema.fondo }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: tema.fondo,
+        paddingTop: esEscritorio ? 0 : insets.top,
+        paddingBottom: esEscritorio ? 0 : insets.bottom,
+      }}
+    >
       {esEscritorio ? (
         <View style={{ flex: 1, flexDirection: "row" }}>
           <RielNavegacion activa="venta" />
@@ -1003,7 +1059,7 @@ export default function Venta() {
         </View>
       ) : (
         <>
-          <RielNavegacion activa="venta" horizontal />
+          {!esMovil && <RielNavegacion activa="venta" horizontal />}
           {contenido}
         </>
       )}
@@ -1023,6 +1079,7 @@ export default function Venta() {
 
 function LineaPedido({
   linea: l,
+  movil,
   editando,
   onMas,
   onMenos,
@@ -1031,6 +1088,7 @@ function LineaPedido({
   onBlur,
 }: {
   linea: Linea;
+  movil: boolean;
   editando: boolean;
   onMas: () => void;
   onMenos: () => void;
@@ -1053,7 +1111,7 @@ function LineaPedido({
         }}
       >
         <Text
-          numberOfLines={1}
+          numberOfLines={movil ? undefined : 1}
           style={{
             color: tema.textoSec,
             fontSize: 14,
@@ -1084,16 +1142,16 @@ function LineaPedido({
         opacity: bloqueada ? 0.85 : 1,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flexDirection: "row", flexWrap: movil ? "wrap" : "nowrap", alignItems: "center", gap: 8 }}>
+        <View style={{ flex: movil ? undefined : 1, width: movil ? "100%" : undefined, minWidth: 0, gap: 2 }}>
           <Text
-            numberOfLines={1}
+            numberOfLines={movil ? undefined : 1}
             style={{ color: tema.texto, fontSize: 14, fontWeight: "500" }}
           >
             {l.nombre}
           </Text>
           <Text style={{ color: tema.textoSec, fontSize: 12 }}>
-            ${l.precioUnitario} c/u
+            ${movil ? Number(l.precioUnitario).toFixed(2) : l.precioUnitario} c/u
           </Text>
         </View>
 
@@ -1120,7 +1178,7 @@ function LineaPedido({
           </>
         ) : (
           <>
-            <BotonQty tipo="menos" onPress={onMenos} />
+            <BotonQty tipo="menos" onPress={onMenos} movil={movil} />
             <Text
               style={{
                 color: tema.texto,
@@ -1131,11 +1189,11 @@ function LineaPedido({
             >
               {l.cantidad}
             </Text>
-            <BotonQty tipo="mas" onPress={onMas} />
+            <BotonQty tipo="mas" onPress={onMas} movil={movil} />
             <Pressable
               onPress={onEditar}
               accessibilityLabel="Agregar comentario"
-              style={{ padding: 6 }}
+              style={{ minWidth: movil ? 44 : undefined, minHeight: movil ? 44 : undefined, alignItems: "center", justifyContent: "center", padding: 6 }}
             >
               <IconPencil size={16} color={tema.textoSec} />
             </Pressable>
@@ -1173,17 +1231,22 @@ function LineaPedido({
 function BotonQty({
   tipo,
   onPress,
+  movil,
 }: {
   tipo: "mas" | "menos";
   onPress: () => void;
+  movil: boolean;
 }) {
+  const tamano = movil ? 44 : 30;
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tipo === "mas" ? "Aumentar cantidad" : "Disminuir cantidad"}
       onPress={onPress}
       style={({ pressed }) => ({
-        width: 30,
-        height: 30,
-        borderRadius: 15,
+        width: tamano,
+        height: tamano,
+        borderRadius: tamano / 2,
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: tema.superficie,

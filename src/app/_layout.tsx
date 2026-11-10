@@ -14,7 +14,12 @@ export default function RootLayout() {
   const { session, cargando } = useSesion();
   const empleado = useEmpleado((s) => s.empleado);
   const segments = useSegments();
-  const { pedidoWhatsapp, borradorWhatsapp } = useGlobalSearchParams<{ pedidoWhatsapp?: string; borradorWhatsapp?: string }>();
+  const { tipo, pedidoCuenta, pedidoWhatsapp, borradorWhatsapp } = useGlobalSearchParams<{
+    tipo?: string;
+    pedidoCuenta?: string;
+    pedidoWhatsapp?: string;
+    borradorWhatsapp?: string;
+  }>();
   const router = useRouter();
   const { width } = useWindowDimensions();
   const actualizacion = useActualizacion();
@@ -49,14 +54,14 @@ export default function RootLayout() {
       esMovil &&
       !enComandero &&
       grupo !== "whatsapp" &&
-      !(grupo === undefined && (pedidoWhatsapp || borradorWhatsapp)) &&
+      !(grupo === undefined && (tipo === "domicilio" || pedidoCuenta || pedidoWhatsapp || borradorWhatsapp)) &&
       grupo !== "cocina" &&
       grupo !== "cuentas" &&
       grupo !== "caja"
     ) {
       router.replace("/comandero");
     }
-  }, [session, empleado, cargando, segments, width, pedidoWhatsapp, borradorWhatsapp, router]);
+  }, [session, empleado, cargando, segments, width, tipo, pedidoCuenta, pedidoWhatsapp, borradorWhatsapp, router]);
 
   if (cargando) {
     return (
@@ -80,8 +85,14 @@ export default function RootLayout() {
           contentStyle: { backgroundColor: tema.fondo },
         }}
       />
-      {actualizacion.disponible && (
+      {actualizacion.notaInstalada ? (
         <AvisoActualizacion
+          nota={actualizacion.notaInstalada}
+          onCerrar={actualizacion.cerrarNotaInstalada}
+        />
+      ) : actualizacion.disponible && (
+        <AvisoActualizacion
+          nota={actualizacion.nota}
           onActualizar={actualizacion.aplicar}
           onCerrar={actualizacion.descartar}
         />

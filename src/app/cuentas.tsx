@@ -156,18 +156,7 @@ export default function Cuentas() {
   }
 
   function abrirEnVenta(c: Cuenta) {
-    if (c.tipo === "llevar") {
-      router.navigate({ pathname: "/", params: { tipo: "llevar" } });
-      return;
-    }
-    router.navigate({
-      pathname: "/",
-      params: {
-        tipo: "mesa",
-        mesaId: c.mesaId ?? "",
-        mesaNumero: String(c.mesaNumero ?? ""),
-      },
-    });
+    router.push({ pathname: "/", params: { pedidoCuenta: c.id } });
   }
 
   async function verTicket(c: Cuenta) {

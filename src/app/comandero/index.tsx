@@ -1,4 +1,5 @@
 ﻿import { ListaLlevar } from "@/components/ListaLlevar";
+import { FormularioDomicilio } from "@/components/FormularioDomicilio";
 import { LogoNegocio } from "@/components/LogoNegocio";
 import {
   fetchCatalogo,
@@ -23,7 +24,6 @@ import { supabase } from "@/lib/supabase";
 import { colorHex, iconoDe } from "@/theme/colores";
 import {
   IconArrowLeft,
-  IconBrandWhatsapp,
   IconCash,
   IconChevronRight,
   IconLogout,
@@ -36,8 +36,8 @@ import {
 } from "@/theme/iconos";
 import { tema } from "@/theme/tema";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -101,6 +101,7 @@ export default function Comandero() {
   const [pestana, setPestana] = useState<"menu" | "pedido">("menu");
   const [mesaSel, setMesaSel] = useState<Mesa | null>(null);
   const [esLlevar, setEsLlevar] = useState(false);
+  const [formDomicilio, setFormDomicilio] = useState(false);
   const [catId, setCatId] = useState<string | null>(null);
   const [busqueda, setBusqueda] = useState("");
   const [pendiente, setPendiente] = useState<Producto | null>(null);
@@ -208,8 +209,12 @@ export default function Comandero() {
   }
 
   // Botón atrás de Android: dentro de una cuenta regresa a mesas, en mesas pide confirmar
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (formDomicilio) {
+        setFormDomicilio(false);
+        return true;
+      }
       if (vista === "comanda") {
         volverAMesas();
         return true;
@@ -218,13 +223,13 @@ export default function Comandero() {
       return true;
     });
     return () => sub.remove();
-  }, [vista]);
+  }, [formDomicilio, vista]));
 
   // Si otro dispositivo cambió la cuenta que estás viendo, la actualizamos
   useEffect(() => {
     if (!abiertos.data || !carrito.activa) return;
     const remota = abiertos.data.find((p) => p.clave === carrito.activa);
-    if (!remota) return;
+    if (!remota || remota.tipo === "domicilio") return;
     const local = carrito.pedidos[remota.clave];
     const pendienteLocal =
       !!local && firma(local.lineas) !== ultimoGuardado.current[remota.clave];
@@ -235,7 +240,7 @@ export default function Comandero() {
 
   // Guarda cambios con un pequeño retraso, con el PIN de quien comanda
   useEffect(() => {
-    if (!negocioId || !empleado || !pedido || bloqueada) return;
+    if (!negocioId || !empleado || !pedido || pedido.tipo === "domicilio" || bloqueada) return;
     const clave = pedido.clave;
     const tipoPedido = pedido.tipo;
     const pedidoSnapshot = pedido;
@@ -283,6 +288,8 @@ export default function Comandero() {
     clave: string,
     abrir: Parameters<typeof carrito.abrir>[0],
   ) {
+    setEsLlevar(abrir.tipo === "llevar");
+    if (abrir.tipo === "llevar") setMesaSel(null);
     setError(null);
     setAviso(null);
     setPendiente(null);
@@ -505,20 +512,40 @@ export default function Comandero() {
         </View>
 
         <ScrollView
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             padding: 16,
             gap: 22,
             paddingBottom: insets.bottom + 24,
           }}
         >
-          {empleado?.rol !== "cocinero" && (
-            <Pressable accessibilityRole="button" onPress={() => router.push("/whatsapp")}
-              style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, paddingHorizontal: 14,
-                borderRadius: 12, backgroundColor: tema.superficie }}>
-              <IconBrandWhatsapp size={20} color={tema.acento} />
-              <Text style={{ color: tema.texto, fontWeight: "600" }}>WhatsApp Business</Text>
+          {empleado?.rol !== "cocinero" && (formDomicilio ? (
+            <FormularioDomicilio
+              onConfirmar={(domicilio) => {
+                carrito.abrir({ tipo: "domicilio", domicilio });
+                setFormDomicilio(false);
+                router.push({ pathname: "/", params: { tipo: "domicilio" } });
+              }}
+              onCancelar={() => setFormDomicilio(false)}
+            />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setFormDomicilio(true)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 10,
+                minHeight: 48,
+                paddingHorizontal: 14,
+                borderRadius: 12,
+                backgroundColor: tema.superficie,
+              }}
+            >
+              <IconShoppingBag size={20} color={tema.acento} />
+              <Text style={{ color: tema.texto, fontWeight: "600" }}>Domicilio</Text>
             </Pressable>
-          )}
+          ))}
           <Pressable
             onPress={elegirLlevar}
             style={({ pressed }) => ({
@@ -824,167 +851,164 @@ export default function Comandero() {
 
       {pestana === "menu" ? (
         <View style={{ flex: 1 }}>
-          {/* Categorías */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ flexGrow: 0 }}
-            contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}
-          >
-            {categorias.map((c) => {
-              const activa = c.id === categoriaActiva;
-              const color = colorHex(c.color);
-              const Icono = iconoDe(c.icono);
-              return (
-                <Pressable
-                  key={c.id}
-                  onPress={() => {
-                    setCatId(c.id);
-                    setPendiente(null);
-                  }}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    minHeight: 44,
-                    paddingHorizontal: 14,
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: activa ? color : tema.borde,
-                    backgroundColor: activa ? color : tema.superficie,
-                  }}
-                >
-                  <Icono size={16} color={activa ? "#fff" : color} />
-                  <Text
-                    style={{
-                      color: activa ? "#fff" : tema.texto,
-                      fontSize: 14,
+          <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ padding: 12, gap: 12 }}>
+            {/* Categorías */}
+            <View
+              style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+            >
+              {categorias.map((c) => {
+                const activa = c.id === categoriaActiva;
+                const color = colorHex(c.color);
+                const Icono = iconoDe(c.icono);
+                return (
+                  <Pressable
+                    key={c.id}
+                    onPress={() => {
+                      setCatId(c.id);
+                      setPendiente(null);
                     }}
-                  >
-                    {c.nombre}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <TextInput
-            value={busqueda}
-            onChangeText={setBusqueda}
-            placeholder="Buscar producto"
-            placeholderTextColor={tema.textoMuted}
-            editable={!bloqueada}
-            style={{
-              marginHorizontal: 12,
-              marginTop: 10,
-              marginBottom: 6,
-              height: 46,
-              paddingHorizontal: 14,
-              borderRadius: 12,
-              fontSize: 15,
-              color: tema.texto,
-              backgroundColor: tema.superficie,
-              borderWidth: 1,
-              borderColor: tema.borde,
-            }}
-          />
-
-          {/* Productos */}
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{
-              flexDirection: "row",
-              flexWrap: "wrap",
-              gap: 10,
-              padding: 12,
-              paddingBottom: 110,
-            }}
-          >
-            {productosVisibles.map((p) => {
-              const cat = categorias.find((c) => c.id === p.categoria_id);
-              const color = colorHex(cat?.color ?? "c-gray");
-              const n = enPedido(p.id);
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => tocar(p)}
-                  disabled={bloqueada}
-                  style={({ pressed }) => ({
-                    width: "48%",
-                    minHeight: 84,
-                    padding: 12,
-                    gap: 6,
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: tema.borde,
-                    borderLeftWidth: 5,
-                    borderLeftColor: color,
-                    backgroundColor: tema.superficie,
-                    opacity: bloqueada ? 0.4 : pressed ? 0.85 : 1,
-                  })}
-                >
-                  <View
                     style={{
                       flexDirection: "row",
-                      justifyContent: "space-between",
+                      alignItems: "center",
                       gap: 6,
+                      maxWidth: "100%",
+                      minHeight: 44,
+                      paddingHorizontal: 14,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: activa ? color : tema.borde,
+                      backgroundColor: activa ? color : tema.superficie,
                     }}
                   >
+                    <Icono size={16} color={activa ? "#fff" : color} />
                     <Text
-                      numberOfLines={2}
                       style={{
-                        flex: 1,
-                        color: tema.texto,
-                        fontSize: 15,
-                        fontWeight: "600",
+                        color: activa ? "#fff" : tema.texto,
+                        fontSize: 14,
+                        flexShrink: 1,
                       }}
                     >
-                      {p.nombre}
+                      {c.nombre}
                     </Text>
-                    {n > 0 && (
-                      <View
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            <TextInput
+              value={busqueda}
+              onChangeText={setBusqueda}
+              placeholder="Buscar producto"
+              placeholderTextColor={tema.textoMuted}
+              editable={!bloqueada}
+              style={{
+                height: 46,
+                paddingHorizontal: 14,
+                borderRadius: 12,
+                fontSize: 15,
+                color: tema.texto,
+                backgroundColor: tema.superficie,
+                borderWidth: 1,
+                borderColor: tema.borde,
+              }}
+            />
+
+            {/* Productos */}
+            <View
+              style={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              {productosVisibles.map((p) => {
+                const cat = categorias.find((c) => c.id === p.categoria_id);
+                const color = colorHex(cat?.color ?? "c-gray");
+                const n = enPedido(p.id);
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => tocar(p)}
+                    disabled={bloqueada}
+                    style={({ pressed }) => ({
+                      width: "48%",
+                      minHeight: 84,
+                      padding: 12,
+                      gap: 6,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: tema.borde,
+                      borderLeftWidth: 5,
+                      borderLeftColor: color,
+                      backgroundColor: tema.superficie,
+                      opacity: bloqueada ? 0.4 : pressed ? 0.85 : 1,
+                    })}
+                  >
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        gap: 6,
+                      }}
+                    >
+                      <Text
                         style={{
-                          minWidth: 26,
-                          height: 26,
-                          paddingHorizontal: 6,
-                          borderRadius: 13,
-                          alignItems: "center",
-                          justifyContent: "center",
-                          backgroundColor: color,
+                          flex: 1,
+                          minWidth: 0,
+                          color: tema.texto,
+                          fontSize: 15,
+                          fontWeight: "600",
                         }}
                       >
-                        <Text
+                        {p.nombre}
+                      </Text>
+                      {n > 0 && (
+                        <View
                           style={{
-                            color: "#fff",
-                            fontSize: 12,
-                            fontWeight: "700",
+                            minWidth: 26,
+                            height: 26,
+                            paddingHorizontal: 6,
+                            borderRadius: 13,
+                            alignItems: "center",
+                            justifyContent: "center",
+                            backgroundColor: color,
                           }}
                         >
-                          {n}
-                        </Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-                    ${Number(p.precio)}
-                  </Text>
-                </Pressable>
-              );
-            })}
+                          <Text
+                            style={{
+                              color: "#fff",
+                              fontSize: 12,
+                              fontWeight: "700",
+                            }}
+                          >
+                            {n}
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ color: tema.textoSec, fontSize: 14 }}>
+                      ${Number(p.precio).toFixed(2)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </ScrollView>
 
-          {/* Barra flotante: ver el pedido */}
+          {/* Acceso al pedido debajo del menú */}
           {lineasActivas.length > 0 && !pendiente && (
             <Pressable
               onPress={() => setPestana("pedido")}
               style={({ pressed }) => ({
-                position: "absolute",
-                left: 12,
-                right: 12,
-                bottom: insets.bottom + 12,
+                marginHorizontal: 12,
+                marginVertical: 12,
+                marginBottom: insets.bottom + 12,
                 flexDirection: "row",
+                flexWrap: "wrap",
                 alignItems: "center",
                 justifyContent: "space-between",
+                gap: 8,
                 paddingVertical: 16,
                 paddingHorizontal: 18,
                 borderRadius: 18,
@@ -992,10 +1016,10 @@ export default function Comandero() {
                 opacity: pressed ? 0.9 : 1,
               })}
             >
-              <Text style={{ color: "#fff", fontSize: 16, fontWeight: "600" }}>
-                {cuantos} producto{cuantos === 1 ? "" : "s"} · $
-                {total.toFixed(2)}
-              </Text>
+              <View style={{ gap: 2 }}>
+                <Text style={{ color: "#fff", fontSize: 13 }}>{cuantos} producto{cuantos === 1 ? "" : "s"}</Text>
+                <Text style={{ color: "#fff", fontSize: 16, fontWeight: "700" }}>${total.toFixed(2)}</Text>
+              </View>
               <View
                 style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
               >
@@ -1055,7 +1079,7 @@ export default function Comandero() {
                 </Pressable>
               </View>
 
-              <ScrollView contentContainerStyle={{ gap: 8 }}>
+              <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ gap: 8 }}>
                 {carnes.map((c) => (
                   <Pressable
                     key={c.id}
@@ -1064,19 +1088,21 @@ export default function Comandero() {
                       flexDirection: "row",
                       justifyContent: "space-between",
                       alignItems: "center",
+                      gap: 10,
                       minHeight: 56,
                       paddingHorizontal: 16,
+                      paddingVertical: 10,
                       borderRadius: 14,
                       backgroundColor: tema.superficie2,
                       opacity: pressed ? 0.8 : 1,
                     })}
                   >
-                    <Text style={{ color: tema.texto, fontSize: 16 }}>
+                    <Text style={{ flex: 1, minWidth: 0, color: tema.texto, fontSize: 16 }}>
                       {c.nombre}
                     </Text>
                     {Number(c.precio_extra) > 0 && (
-                      <Text style={{ color: tema.textoSec, fontSize: 14 }}>
-                        +${Number(c.precio_extra)}
+                      <Text style={{ flexShrink: 0, color: tema.textoSec, fontSize: 14 }}>
+                        +${Number(c.precio_extra).toFixed(2)}
                       </Text>
                     )}
                   </Pressable>
@@ -1142,8 +1168,10 @@ export default function Comandero() {
             <View
               style={{
                 flexDirection: "row",
+                flexWrap: "wrap",
                 justifyContent: "space-between",
                 alignItems: "center",
+                gap: 8,
               }}
             >
               <Text style={{ color: tema.textoSec, fontSize: 15 }}>
@@ -1221,10 +1249,9 @@ function LineaCard({
         opacity: l.anulada ? 0.5 : 1,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ flex: 1, gap: 3 }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
+        <View style={{ width: "100%", minWidth: 0, gap: 3 }}>
           <Text
-            numberOfLines={2}
             style={{
               color: tema.texto,
               fontSize: 16,
@@ -1235,7 +1262,7 @@ function LineaCard({
             {l.nombre}
           </Text>
           <Text style={{ color: tema.textoSec, fontSize: 13 }}>
-            ${l.precioUnitario} c/u
+            ${Number(l.precioUnitario).toFixed(2)} c/u
           </Text>
           {l.anulada && (
             <Text style={{ color: tema.peligro, fontSize: 12 }}>Anulada</Text>
@@ -1243,7 +1270,7 @@ function LineaCard({
         </View>
 
         {soloLectura ? (
-          <View style={{ alignItems: "flex-end", gap: 4 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
             <Text
               style={{ color: tema.texto, fontSize: 18, fontWeight: "700" }}
             >
