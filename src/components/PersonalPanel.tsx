@@ -1,3 +1,4 @@
+import { InvitacionDelivery } from "@/components/InvitacionDelivery";
 import { LogoNegocio } from "@/components/LogoNegocio";
 import { fetchLogoNegocio } from "@/features/catalogo/api";
 import {
@@ -183,7 +184,8 @@ export function PersonalPanel({ negocioId, dueno }: Props) {
   const pinValido = pinNuevo.length === 4;
 
   return (
-    <ScrollView contentContainerStyle={{ gap: 24, paddingBottom: 40 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 24, paddingBottom: 40 }}>
+      <InvitacionDelivery negocioId={negocioId} dueno={dueno} />
       {/* ================= LOGO ================= */}
       <View style={{ gap: 12 }}>
         <Text

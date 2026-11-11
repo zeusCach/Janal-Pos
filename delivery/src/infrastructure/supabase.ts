@@ -34,12 +34,28 @@ export function createSupabaseGateway(url: string, key: string): DeliveryGateway
       if (error) throw error;
       return { name: data.user.email ?? 'Repartidor', businessIds: [] };
     },
+    async signUp(email, password) {
+      const { data, error } = await client.auth.signUp({ email: email.trim(), password });
+      if (error) throw error;
+      return data.session
+        ? { name: data.session.user.email ?? 'Repartidor', businessIds: [] }
+        : null;
+    },
     async signOut() {
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) throw error;
     },
-    async linkBusiness() {
-      throw new Error('Solicita al negocio que habilite tu cuenta de repartidor.');
+    async linkBusiness(courier, pin) {
+      if (!courier) throw new Error('Inicia sesión para vincular el negocio.');
+      const { data, error } = await client.rpc('delivery_canjear_pin', { p_pin: pin });
+      if (error) {
+        throw new Error(error.code === 'PGRST202'
+          ? 'El canje de PIN aún no está habilitado. Pide al administrador que active Janal Delivery.'
+          : error.message);
+      }
+      const result = data as { ok: boolean; error?: string } | null;
+      if (!result?.ok) throw new Error(result?.error ?? 'No se pudo vincular el negocio.');
+      return courier;
     },
     async load() {
       const { data, error } = await client.rpc('delivery_bandeja');

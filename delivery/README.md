@@ -19,20 +19,15 @@ El mapa es un esquema con instrucciones fijas que se recorren manualmente. Los d
 
 ## Conectar con Janal POS
 
-1. Aplica la [migración 027](../supabase/migrations/027_delivery_repartidores.sql) en el proyecto Supabase que usa el POS.
-2. Copia `.env.example` a `.env` dentro de `delivery` y usa la URL y la clave pública del mismo proyecto. Reinicia Expo. Sin esas variables se abre la demostración.
-3. Crea una cuenta de correo y contraseña en Supabase Auth para el repartidor. Desde el editor SQL de Supabase, vincúlala a un negocio con los UUID correspondientes:
+1. Aplica las migraciones [027](../supabase/migrations/027_delivery_repartidores.sql) y [028](../supabase/migrations/028_delivery_pin.sql), en ese orden, en el proyecto Supabase que usa el POS. Si ya aplicaste la 027, aplica solo la 028.
+2. Crea `.env` dentro de `delivery` y define `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY` con la URL y la clave pública del mismo proyecto. Reinicia Expo. Sin esas variables se abre la demostración.
+3. En Janal POS, entra como dueño a **Caja → Negocio → Invitar a Janal Delivery**. Escribe el correo del repartidor, genera el PIN de ocho dígitos y compárteselo. El PIN vence a los 30 minutos. Si generas otro PIN para el mismo correo y negocio, reemplaza el anterior.
+4. En Delivery, toca **Ya pertenezco a un negocio** e inicia sesión con ese correo. Si aún no tienes cuenta, créala y completa la confirmación de correo si el proyecto la solicita. En **Mis negocios**, escribe el PIN y toca **Vincular negocio**. Las vinculaciones que ya existen siguen activas.
 
-   ```sql
-   insert into public.delivery_repartidores (negocio_id, usuario_id)
-   values ('UUID_DEL_NEGOCIO', 'UUID_DE_AUTH_USERS')
-   on conflict do nothing;
-   ```
+5. En Janal POS guarda un **Pedido a domicilio** con dirección completa (calle, número, colonia y ciudad). En Delivery, inicia sesión con la cuenta habilitada y toca **Actualizar pedidos**. Toma el pedido y abre **Google Maps**. Delivery pide ubicación en primer plano para usarla como origen, y abre el destino aunque el repartidor rechace el permiso. La ubicación no se guarda en Supabase. La navegación se realiza en Google Maps mediante Maps URLs, sin clave de Google.
+6. Confirma la entrega en Delivery. El estado `estado_entrega` del pedido queda como `entregado` en el POS.
 
-4. En Janal POS guarda un **Pedido a domicilio** con dirección completa (calle, número, colonia y ciudad). En Delivery, inicia sesión con la cuenta habilitada y toca **Actualizar pedidos**. Toma el pedido y abre **Google Maps**. Delivery pide ubicación en primer plano para usarla como origen, y abre el destino aunque el repartidor rechace el permiso. La ubicación no se guarda en Supabase. La navegación se realiza en Google Maps mediante Maps URLs, sin clave de Google.
-5. Confirma la entrega en Delivery. El estado `estado_entrega` del pedido queda como `entregado` en el POS.
-
-La bandeja muestra domicilios pendientes con dirección de los negocios vinculados. El nombre, teléfono y dirección se devuelven al repartidor que tomó el pedido. La vinculación por PIN y las calificaciones siguen disponibles en la demostración.
+La bandeja muestra domicilios pendientes con dirección de los negocios vinculados. El nombre, teléfono y dirección se devuelven al repartidor que tomó el pedido. Las calificaciones siguen disponibles en la demostración.
 
 ## Modelo de negocio
 
