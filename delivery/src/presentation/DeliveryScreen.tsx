@@ -3,16 +3,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, ReduceMotion, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import type { Courier, DeliveryData } from '../application/gateway';
-import { rewardPoints, type DemoStop } from '../domain/delivery';
+import { rewardPoints } from '../domain/delivery';
 import { createDemoGateway } from '../infrastructure/demo';
 import { openDeliveryRoute } from '../infrastructure/googleMaps';
 import { createSupabaseGateway } from '../infrastructure/supabase';
 import { DeliveryIntro, JanalMark } from './DeliveryIntro';
 import LoginScreen from './LoginScreen';
 import RatingRing from './RatingRing';
+import OrderJourney from './OrderJourney';
 import { typography, useDeliveryTheme, type DeliveryColors } from './deliveryTheme';
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -51,24 +52,6 @@ function Button({ label, onPress, secondary, disabled, icon }: {
     {icon && <Icon name={icon} color={secondary ? colors.ink : colors.onAccent} />}
     <Text style={[styles.buttonText, secondary && styles.secondaryText]}>{label}</Text>
   </Pressable>;
-}
-
-function RouteMap({ stop, marked }: { stop: DemoStop; marked: boolean }) {
-  const { colors } = useDeliveryTheme();
-  const styles = makeStyles(colors);
-  const [x, y] = stop.position;
-  const streets = 'M0 34H360 M0 74H360 M0 118H360 M0 158H360 M0 194H360 M48 0V224 M90 0V224 M124 0V224 M187 0V224 M235 0V224 M272 0V224 M322 0V224';
-  return <View style={styles.map} accessible accessibilityLabel={`Mapa esquemático hacia ${stop.address}`}>
-    <Svg width="100%" height={184} viewBox="0 0 360 224" preserveAspectRatio="xMidYMid slice">
-      <Rect width={360} height={224} fill={colors.map} />
-      <Rect x={135} y={84} width={41} height={23} rx={4} fill={colors.mapBlock} />
-      <Rect x={281} y={128} width={32} height={20} rx={4} fill={colors.mapBlock} />
-      <Path d={streets} fill="none" stroke={colors.mapStreet} strokeWidth={8} />
-      <Path d={stop.route} fill="none" stroke={colors.mapRoute} strokeWidth={6} strokeLinejoin="round" />
-      <Circle cx={48} cy={158} r={7} fill={colors.mapRoute} stroke={colors.surface} strokeWidth={3} />
-      <Circle cx={x} cy={y} r={marked ? 12 : 8} fill={colors.mapPin} stroke={colors.surface} strokeWidth={3} />
-    </Svg>
-  </View>;
 }
 
 const tabs = [
@@ -134,7 +117,6 @@ export default function DeliveryScreen() {
   const points = delivered.reduce((total, item) => total + rewardPoints(item), 0);
   const rated = delivered.flatMap((item) => item.rating ? [item.rating] : []);
   const rating = rated.length ? rated.reduce((sum, item) => sum + item.business + item.customer, 0) / (rated.length * 2) : null;
-  const canOpenRoute = order?.status === 'assigned' && !demoStop;
 
   const pinLength = isDemo ? 6 : 8;
   const pinForm = <>
@@ -156,6 +138,20 @@ export default function DeliveryScreen() {
       demoPinForm={pinForm} demoPinError={error} demoPinBusy={busy} />;
   }
 
+  if (order?.status === 'assigned') {
+    return <OrderJourney order={order} businessName={businessName(order.businessId)} demoStop={demoStop}
+      step={step} marked={marked} busy={busy} error={error}
+      onBack={() => navigate('orders')}
+      onRoute={demoStop ? undefined : () => void run(() => openDeliveryRoute(order.stop.address))}
+      onMark={() => setMarked(!marked)}
+      onPrevious={() => setStep(step - 1)}
+      onNext={() => setStep(step + 1)}
+      onDeliver={() => void run(async () => {
+        await gateway.advanceOrder(courier, order);
+        setData(await gateway.load(courier));
+      })} />;
+  }
+
   return <SafeAreaView style={styles.screen}>
     <View style={styles.header}>
       <View style={styles.brand}>
@@ -175,9 +171,8 @@ export default function DeliveryScreen() {
           <Icon name="back" /><Text style={styles.label}>Volver a pedidos</Text>
         </Pressable>
         <View style={styles.section}>
-          <Text accessibilityRole="header" style={styles.title}>{order.status === 'assigned' ? 'Ruta de entrega' : `Pedido ${order.label ?? order.id}`}</Text>
-          <Text style={styles.body}>{businessName(order.businessId)} · {statusLabel[order.status]}
-            {order.status === 'assigned' ? ` · ${order.label ?? order.id}` : ''}</Text>
+          <Text accessibilityRole="header" style={styles.title}>Pedido {order.label ?? order.id}</Text>
+          <Text style={styles.body}>{businessName(order.businessId)} · {statusLabel[order.status]}</Text>
         </View>
         {order.status === 'delivered' && <Animated.View entering={completionIn} style={styles.completion}
           accessibilityLiveRegion="polite">
@@ -185,7 +180,6 @@ export default function DeliveryScreen() {
           <Text style={styles.completionText}>Entrega confirmada</Text>
         </Animated.View>}
         {order.status === 'available' ? <Text style={styles.body}>Toma el pedido para ver los datos del cliente y la ruta.</Text> : <>
-          {order.status === 'assigned' && demoStop && <RouteMap stop={demoStop} marked={marked} />}
           <View style={styles.destination}>
             <View style={styles.brandMark}><Icon name="pin" color={colors.onAccent} /></View>
             <View style={styles.orderText}>
@@ -193,21 +187,6 @@ export default function DeliveryScreen() {
               <Text style={styles.destinationText}>{order.stop.address}</Text>
             </View>
           </View>
-          {canOpenRoute && <Text style={styles.body}>Google Maps te guía hasta el destino. Puedes usar tu ubicación actual como origen.</Text>}
-          {order.status === 'assigned' && demoStop && <>
-            <View style={styles.panel}>
-              <Text style={styles.label}>Paso {step + 1} de {demoStop.instructions.length}</Text>
-              <Text accessibilityLiveRegion="polite" style={styles.heading}>{demoStop.instructions[step]}</Text>
-              <View style={styles.segment}>
-                <Button label="Anterior" secondary disabled={step === 0} onPress={() => setStep(step - 1)} />
-                <Button label="Siguiente" secondary disabled={step === demoStop.instructions.length - 1}
-                  onPress={() => setStep(step + 1)} />
-              </View>
-            </View>
-            <Text style={styles.body}>Ruta de demostración desde el negocio</Text>
-            <Button label={marked ? 'Quitar marca del destino' : 'Marcar destino'} secondary
-              onPress={() => setMarked(!marked)} />
-          </>}
           <View style={styles.panel}>
             <Text style={styles.heading}>{order.customer}</Text>
             {order.phone ? <Text style={styles.body}>{order.phone}</Text> : null}
@@ -285,10 +264,7 @@ export default function DeliveryScreen() {
     </ScrollView>
     {order && order.status !== 'delivered' && <View style={styles.actionDock}>
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
-      {canOpenRoute && <Button label="Iniciar ruta" icon="route" disabled={busy}
-        onPress={() => void run(() => openDeliveryRoute(order.stop.address))} />}
-      <Button label={order.status === 'available' ? 'Tomar pedido' : 'Confirmar entrega'}
-        icon={order.status === 'available' ? 'arrow' : 'check'} secondary={canOpenRoute} disabled={busy}
+      <Button label="Tomar pedido" icon="arrow" disabled={busy}
         onPress={() => void run(async () => {
           await gateway.advanceOrder(courier, order);
           setData(await gateway.load(courier));
@@ -354,13 +330,11 @@ function makeStyles(colors: DeliveryColors) {
     outline: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 },
     secondaryText: { color: colors.ink },
     dimmed: { opacity: 0.78 },
-    segment: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     selected: { backgroundColor: colors.accent },
     input: { color: colors.ink, backgroundColor: colors.surface, borderColor: colors.border,
       borderWidth: 1, borderRadius: 16, minHeight: 52, fontSize: typography.body.fontSize, paddingHorizontal: 14 },
     error: { ...typography.body, color: colors.error },
     back: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, alignSelf: 'flex-start' },
-    map: { borderRadius: 26, overflow: 'hidden' },
     actionDock: { width: '94%', maxWidth: 620, alignSelf: 'center', padding: 10, gap: 6, marginBottom: 8,
       backgroundColor: colors.surface, borderRadius: 26, boxShadow: `0px -4px 18px ${colors.shadow}22` },
     nav: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.border,

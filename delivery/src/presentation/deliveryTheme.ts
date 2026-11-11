@@ -12,6 +12,7 @@ export const entryColors = {
 const shared = {
   accent: '#216E62', accentEnd: '#185D59', onAccent: '#FFFFFF',
   shadow: '#193B38',
+  journeyAction: '#FF9E48', journeyOnAction: '#351B08',
 };
 
 const light = {
